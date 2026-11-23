@@ -5,6 +5,16 @@
         <field name="model">purchase.order</field>
         <field name="inherit_id" ref="purchase.purchase_order_form"/>
         <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_open_revise_wizard" type="object" string="Revise"
+                        invisible="state not in ('sent', 'to_approve', 'purchase')"/>
+            </xpath>
+            <xpath expr="//div[hasclass('oe_title')]//field[@name='name']" position="after">
+                <span invisible="not revision_number">/R<field name="revision_number" class="oe_inline" readonly="1"/></span>
+            </xpath>
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="revision_number" invisible="not revision_number"/>
+            </xpath>
             <xpath expr="//group[@name='other_info']" position="after">
 
                 <group string="Vendor">
@@ -26,16 +36,26 @@
 
 
     </record>
+
+    <record id="purchase_order_tree_revision" model="ir.ui.view">
+        <field name="name">purchase.order.list.revision</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.purchase_order_view_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="revision_number" string="Rev." optional="show"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="purchase_order_kpis_tree_revision" model="ir.ui.view">
+        <field name="name">purchase.order.rfq.list.revision</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.purchase_order_kpis_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="revision_number" string="Rev." optional="show"/>
+            </xpath>
+        </field>
+    </record>
 </odoo>
-
-
-
-
-
-
-
-
-
-
-
-

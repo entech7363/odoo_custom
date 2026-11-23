@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="purchase_order_revise_wizard_form" model="ir.ui.view">
+        <field name="name">purchase.order.revise.wizard.form</field>
+        <field name="model">purchase.order.revise.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Revise Purchase Order">
+                <div class="alert alert-warning" role="alert" invisible="has_changes">
+                    The order lines have not changed since the last revision.
+                </div>
+                <group>
+                    <field name="order_id" invisible="1"/>
+                    <field name="has_changes" invisible="1"/>
+                    <field name="current_reference"/>
+                    <field name="new_reference"/>
+                    <field name="reason" placeholder="e.g. Price updated as per vendor's revised quote"/>
+                    <field name="send_email"/>
+                </group>
+                <footer>
+                    <button name="action_revise" type="object" string="Revise" class="btn-primary" data-hotkey="q"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

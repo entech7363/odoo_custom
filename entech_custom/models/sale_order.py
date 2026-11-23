@@ -1,4 +1,7 @@
-from odoo import models, fields, api
+from markupsafe import Markup
+
+from odoo import _, api, fields, models
+from odoo.tools import is_html_empty
 
 class SaleOrder(models.Model):
     _inherit = 'sale.order'
@@ -16,8 +19,8 @@ class SaleOrder(models.Model):
     revision_number = fields.Integer(
         string="Revision Number",
         default=0,
-        tracking=True
     )
+    revision_message_id = fields.Many2one('mail.message', copy=False, readonly=True)
     poc_id = fields.Many2one('res.partner', string='Point of Contact',
                              domain="[('parent_id', '=', partner_id), ('type', '=', 'contact')]")
 
@@ -37,6 +40,42 @@ class SaleOrder(models.Model):
                     order.poc_id = child_contact or False
             else:
                 order.poc_id = False
+
+    def write(self, vals):
+        if 'revision_number' not in vals:
+            return super().write(vals)
+        old_values = {order.id: order.revision_number for order in self}
+        res = super().write(vals)
+        for order in self.filtered(lambda o: o.revision_number != old_values[o.id]):
+            order._post_latest_revision_message(old_values[order.id])
+        return res
+
+    def _post_latest_revision_message(self, old_value):
+        """The chatter keeps a single revision line, for the latest revision only: each manual
+        correction would otherwise add a "Revision Number" line of its own."""
+        self.ensure_one()
+        self._remove_revision_messages()
+        message = self.message_post(
+            body=Markup("<b>%s</b> %s &rarr; %s") % (_("Revision:"), old_value, self.revision_number),
+            subtype_xmlid='mail.mt_note',
+        )
+        self.with_context(tracking_disable=True).revision_message_id = message
+
+    def _remove_revision_messages(self):
+        self.ensure_one()
+        self.sudo().revision_message_id.unlink()
+        # Lines logged by the former "Revision Number" field tracking.
+        field = self.env['ir.model.fields'].sudo()._get('sale.order', 'revision_number')
+        trackings = self.env['mail.tracking.value'].sudo().search([
+            ('field_id', '=', field.id),
+            ('mail_message_id.model', '=', 'sale.order'),
+            ('mail_message_id.res_id', '=', self.id),
+        ])
+        messages = trackings.mail_message_id
+        trackings.unlink()
+        messages.filtered(
+            lambda m: not m.tracking_value_ids and not m.attachment_ids and is_html_empty(m.body)
+        ).unlink()
 
     def _prepare_invoice(self):
         values = super()._prepare_invoice()

@@ -1,6 +1,6 @@
 {
     'name': "Entech custom changes",
-    'version': '2.15',
+    'version': '2.16',
     'summary': 'Creating various fields in the sale and purchase',
     'description': "module for the management of sales and purchases",
     'author': 'AGM Global Services',
@@ -8,12 +8,14 @@
     'licence': 'OPL-1',
     'depends': ['base', 'sale', 'stock', 'account', 'purchase', 'sale_stock', 'purchase_stock', 'product', 'hr'],
     'data': [
+        'security/ir.model.access.csv',
         'security/ir_rule.xml',
         'security/sale_security.xml',
         'security/purchase_security.xml',
         'views/sale_order_view.xml',
         'views/stock_picking_view.xml',
         'views/purchase_order_view.xml',
+        'wizard/purchase_order_revise_wizard_views.xml',
         'views/account_move_view.xml',
         'views/res_partner.xml',
         'views/product_category.xml',
