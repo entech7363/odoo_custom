@@ -4,9 +4,8 @@ import json
 from markupsafe import Markup
 
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError
 
-# A revision is a new version of an order the vendor has already seen.
+# Line edits in these states (the vendor has seen the order) raise the revision.
 REVISABLE_STATES = ('sent', 'to_approve', 'purchase')
 
 
@@ -22,11 +21,13 @@ class PurchaseOrder(models.Model):
     #Delivery_Type = fields.Char(string="Delivery Type")
     #Receipt_Number = fields.Char(string="Receipt Number")
 
-    revision_number = fields.Integer(string="Revision No.", default=0, copy=False, readonly=True)
+    revision_number = fields.Integer(
+        string="Revision No.", default=0, copy=False,
+        help="Raised automatically when the lines of a sent RFQ or confirmed order change; can also be set by hand.")
     revision_display_name = fields.Char(
         string="Revised Reference", compute='_compute_revision_display_name',
-        help="Order reference with its revision, e.g. P00713/R2.")
-    revision_scope_hash = fields.Char(copy=False, readonly=True)
+        help="Order reference with its revision, e.g. P00713/R2 (used on the printed report).")
+    revision_message_id = fields.Many2one('mail.message', copy=False, readonly=True)
 
     @api.depends('name', 'revision_number')
     def _compute_revision_display_name(self):
@@ -37,50 +38,50 @@ class PurchaseOrder(models.Model):
     def _revision_scope_hash(self):
         """Fingerprint of what the vendor is committed to (product, qty, UoM, price, discount, taxes)."""
         self.ensure_one()
-        lines = [
-            [line.product_id.id, '%.6f' % line.product_qty, line.product_uom.id,
-             '%.6f' % line.price_unit, '%.6f' % (line.discount or 0.0), sorted(line.taxes_id.ids)]
-            for line in self.order_line.filtered(lambda l: not l.display_type).sorted(lambda l: (l.sequence, l.id))
-        ]
-        payload = json.dumps({'currency': self.currency_id.id, 'lines': lines}, sort_keys=True)
+        # Sorted by content, not id, so an unsaved form (new ids) hashes like the saved order.
+        lines = sorted(
+            [line.product_id.id or 0, '%.6f' % line.product_qty, line.product_uom.id or 0,
+             '%.6f' % line.price_unit, '%.6f' % (line.discount or 0.0), sorted(line.taxes_id._origin.ids)]
+            for line in self.order_line.filtered(lambda l: not l.display_type)
+        )
+        payload = json.dumps({'currency': self.currency_id._origin.id, 'lines': lines}, sort_keys=True)
         return hashlib.sha256(payload.encode()).hexdigest()
 
-    def _stamp_revision_scope(self):
+    @api.onchange('order_line', 'currency_id')
+    def _onchange_lines_revision_number(self):
+        """Show the next revision in the field while the lines are being edited, so the user
+        sees it before saving and can still overwrite it."""
         for order in self:
-            order.revision_scope_hash = order._revision_scope_hash()
+            saved = order._origin
+            if not saved or saved.state not in REVISABLE_STATES:
+                continue
+            base = saved.revision_number
+            if order.revision_number not in (base, base + 1):
+                continue  # typed by hand: leave it alone
+            changed = order._revision_scope_hash() != saved._revision_scope_hash()
+            order.revision_number = base + 1 if changed else base
 
-    @api.returns('mail.message', lambda value: value.id)
-    def message_post(self, **kwargs):
-        # The version first sent to the vendor is the baseline the next revision is compared to.
-        if self.env.context.get('mark_rfq_as_sent'):
-            self.filtered(lambda o: not o.revision_scope_hash)._stamp_revision_scope()
-        return super().message_post(**kwargs)
-
-    def button_confirm(self):
-        res = super().button_confirm()
-        self.filtered(lambda o: not o.revision_scope_hash)._stamp_revision_scope()
+    def write(self, vals):
+        old_numbers = {order.id: order.revision_number for order in self}
+        # Edits to the lines of an order the vendor has already seen make a new revision,
+        # unless the revision number is being set by hand in the same save.
+        auto = 'revision_number' not in vals and ('order_line' in vals or 'currency_id' in vals)
+        before = {order.id: order._revision_scope_hash()
+                  for order in self if auto and order.state in REVISABLE_STATES}
+        res = super().write(vals)
+        for order in self.filtered(lambda o: o.id in before and o.state in REVISABLE_STATES):
+            if order._revision_scope_hash() != before[order.id]:
+                super(PurchaseOrder, order).write({'revision_number': order.revision_number + 1})
+        for order in self.filtered(lambda o: o.revision_number != old_numbers[o.id]):
+            order._post_latest_revision_message(old_numbers[order.id])
         return res
 
-    def action_open_revise_wizard(self):
+    def _post_latest_revision_message(self, old_value):
+        """The chatter keeps a single revision line, for the latest revision only."""
         self.ensure_one()
-        if self.state not in REVISABLE_STATES:
-            raise UserError(_("Only an RFQ that was sent or a confirmed purchase order can be revised."))
-        return {
-            'name': _("Revise %s", self.revision_display_name),
-            'type': 'ir.actions.act_window',
-            'res_model': 'purchase.order.revise.wizard',
-            'view_mode': 'form',
-            'target': 'new',
-            'context': {'default_order_id': self.id},
-        }
-
-    def _action_revise(self, reason=False):
-        """Next revision (P00713 -> P00713/R1): one chatter entry per revision."""
-        self.ensure_one()
-        old = self.revision_number
-        self.write({'revision_number': old + 1})
-        self._stamp_revision_scope()
-        body = Markup("<b>%s</b> %s &rarr; %s") % (_("Revision:"), old, old + 1)
-        if reason:
-            body += Markup("<br/>%s") % reason
-        self.message_post(body=body, subtype_xmlid='mail.mt_note')
+        self.sudo().revision_message_id.unlink()
+        message = self.message_post(
+            body=Markup("<b>%s</b> %s &rarr; %s") % (_("Revision:"), old_value, self.revision_number),
+            subtype_xmlid='mail.mt_note',
+        )
+        self.with_context(tracking_disable=True).revision_message_id = message
