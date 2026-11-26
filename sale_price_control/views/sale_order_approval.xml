@@ -19,7 +19,7 @@
 
             </xpath>
             <xpath expr="//button[@name='action_confirm']" position="attributes">
-                        <attribute name="invisible">context.get('state') !='to_approve'</attribute>
+                        <attribute name="invisible">state != 'sent'</attribute>
                         <attribute name="groups">base.group_user</attribute>
             </xpath>
 
