@@ -5,6 +5,11 @@ import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_d
 import { Dialog } from "@web/core/dialog/dialog";
 import { Component, onMounted, useRef, useState } from "@odoo/owl";
 
+/** Third-party serials are compared ignoring case, spaces and separators (as on the server). */
+function normalizeSerial(serial) {
+    return (serial || "").replace(/[\s\-_./]/g, "").toUpperCase();
+}
+
 async function verifyDevice(serialNo, imei) {
     return rpc("/my/rma/verify_device", { serial_no: serialNo, imei: imei });
 }
@@ -123,6 +128,7 @@ publicWidget.registry.SafexRmaNewForm = publicWidget.Widget.extend({
     selector: ".o_safex_rma_new_form",
     events: {
         "click .o_safex_add_device": "_onAddDevice",
+        "click .o_safex_add_third_party": "_onAddThirdParty",
         submit: "_onSubmit",
         "click .o_safex_device_rows": "_onRowsClick",
         "change .o_safex_device_rows": "_onRowsChange",
@@ -134,6 +140,8 @@ publicWidget.registry.SafexRmaNewForm = publicWidget.Widget.extend({
         this.template = this.el.querySelector(".o_safex_device_template");
         this.submitButton = this.el.querySelector(".o_safex_submit_rma");
         this.resultEl = this.el.querySelector(".o_safex_verify_result");
+        this.tpResultEl = this.el.querySelector(".o_safex_tp_result");
+        this.tpAck = this.el.querySelector(".o_safex_tp_ack");
         this._restoreDevices();
         return this._super(...arguments);
     },
@@ -147,21 +155,25 @@ publicWidget.registry.SafexRmaNewForm = publicWidget.Widget.extend({
             return;
         }
         for (const device of devices) {
+            const thirdParty = device.third_party
+                ? { brandId: device.tp_brand_id, model: device.tp_model }
+                : null;
             const card = this._addRow(
                 device.serial, device.imei, device.product_name,
-                device.other_dealer_confirmed ? device.distributor : ""
+                device.other_dealer_confirmed ? device.distributor : "",
+                thirdParty
             );
             for (const input of card.querySelectorAll("[data-name]")) {
                 const name = input.dataset.name;
-                if (["serial", "imei", "photos"].includes(name) || !(name in device)) {
+                if (["serial", "imei", "photos", "third_party", "tp_brand_id", "tp_model"].includes(name)
+                    || !(name in device)) {
                     continue;
                 }
                 if (input.type === "checkbox") {
                     input.checked = Boolean(device[name]);
                     const block = card.querySelector(`.o_safex_acc_sno[data-accessory="${name}"]`);
                     if (block) {
-                        block.classList.toggle("d-none", !input.checked);
-                        block.querySelector("input").required = input.checked;
+                        this._showAccessorySerial(card, block, input.checked);
                     }
                 } else {
                     input.value = device[name] || "";
@@ -237,7 +249,53 @@ publicWidget.registry.SafexRmaNewForm = publicWidget.Widget.extend({
     },
 
     _hasDevice(serial) {
-        return [...this.rows.querySelectorAll(".o_safex_device_card")].some((card) => card.dataset.serial === serial);
+        return [...this.rows.querySelectorAll(".o_safex_device_card")].some(
+            (card) => !card.dataset.thirdParty && card.dataset.serial === serial
+        );
+    },
+
+    _hasThirdPartyDevice(serial) {
+        const key = normalizeSerial(serial);
+        return [...this.rows.querySelectorAll(".o_safex_device_card")].some(
+            (card) => card.dataset.thirdParty && normalizeSerial(card.dataset.serial) === key
+        );
+    },
+
+    /** Third-party device: added as typed, without verification (its repair is chargeable). */
+    _onAddThirdParty(ev) {
+        ev.preventDefault();
+        const brandSelect = this.el.querySelector("#safex_tp_brand");
+        const modelInput = this.el.querySelector("#safex_tp_model");
+        const serialInput = this.el.querySelector("#safex_tp_serial");
+        const imeiInput = this.el.querySelector("#safex_tp_imei");
+        const model = modelInput.value.trim();
+        const serial = serialInput.value.trim();
+        const showError = (message) => {
+            this.tpResultEl.replaceChildren();
+            const alert = document.createElement("div");
+            alert.className = "alert alert-danger mb-0";
+            alert.setAttribute("role", "alert");
+            alert.textContent = message;
+            this.tpResultEl.append(alert);
+        };
+        if (!brandSelect.value || !model || !normalizeSerial(serial)) {
+            showError(_t("Select the brand and enter the model and serial number of the device."));
+            return;
+        }
+        if (this._hasThirdPartyDevice(serial)) {
+            showError(_t("This device is already in the RMA."));
+            return;
+        }
+        this.tpResultEl.replaceChildren();
+        const brandName = brandSelect.options[brandSelect.selectedIndex].text;
+        this._addRow(serial, imeiInput.value.trim(), `${brandName} ${model}`, "", {
+            brandId: brandSelect.value,
+            model,
+        });
+        brandSelect.value = "";
+        modelInput.value = "";
+        serialInput.value = "";
+        imeiInput.value = "";
     },
 
     /** The form is sent once: the button is disabled while the RMA is created. */
@@ -245,11 +303,15 @@ publicWidget.registry.SafexRmaNewForm = publicWidget.Widget.extend({
         this.submitButton.disabled = true;
     },
 
-    /** otherDealer: name of the dealer the device was sold through, once the dealer confirmed it. */
-    _addRow(serial, imei, productName, otherDealer = "") {
+    /** otherDealer: name of the dealer the device was sold through, once the dealer confirmed it.
+     *  thirdParty: {brandId, model} of a third-party device. */
+    _addRow(serial, imei, productName, otherDealer = "", thirdParty = null) {
         const idx = this.nextIndex++;
         const card = this.template.firstElementChild.cloneNode(true);
         card.dataset.serial = serial;
+        if (thirdParty) {
+            card.dataset.thirdParty = "1";
+        }
         card.querySelector(".o_safex_device_title").textContent = productName ? `${productName} - ${serial}` : serial;
         card.querySelector(".o_safex_index").value = idx;
         for (const input of card.querySelectorAll("[data-name]")) {
@@ -261,6 +323,12 @@ publicWidget.registry.SafexRmaNewForm = publicWidget.Widget.extend({
         card.querySelector('[data-name="serial"]').value = serial;
         card.querySelector('[data-name="imei"]').value = imei;
         card.querySelector('[data-name="other_dealer_confirmed"]').value = otherDealer ? "1" : "";
+        if (thirdParty) {
+            card.querySelector('[data-name="third_party"]').value = "1";
+            card.querySelector('[data-name="tp_brand_id"]').value = thirdParty.brandId;
+            card.querySelector('[data-name="tp_model"]').value = thirdParty.model;
+            card.querySelector(".o_safex_third_party_badge").classList.remove("d-none");
+        }
         if (otherDealer) {
             const badge = card.querySelector(".o_safex_other_dealer_badge");
             badge.textContent = _t("Sold through %(distributor)s", { distributor: otherDealer });
@@ -290,6 +358,11 @@ publicWidget.registry.SafexRmaNewForm = publicWidget.Widget.extend({
         const block = card.querySelector(`.o_safex_acc_sno[data-accessory="${checkbox.dataset.name}"]`);
         const texts = ACCESSORY_TEXTS[checkbox.dataset.name];
         if (!block || !texts) {
+            return;
+        }
+        if (card.dataset.thirdParty) {
+            // Third-party device: the accessory serial number is typed on the card, not verified.
+            this._showAccessorySerial(card, block, checkbox.checked);
             return;
         }
         const input = block.querySelector("input");
@@ -324,7 +397,28 @@ publicWidget.registry.SafexRmaNewForm = publicWidget.Widget.extend({
         });
     },
 
+    /** Shows / hides a ticked accessory's serial number (typed directly on a third-party device). */
+    _showAccessorySerial(card, block, shown) {
+        const input = block.querySelector("input");
+        block.classList.toggle("d-none", !shown);
+        input.required = shown;
+        if (card.dataset.thirdParty) {
+            input.readOnly = false;
+            if (!shown) {
+                input.value = "";
+            }
+        }
+    },
+
     _updateSubmit() {
         this.submitButton.disabled = !this.rows.querySelector(".o_safex_device_card");
+        // Third-party devices are chargeable: the dealer confirms it before submitting.
+        const hasThirdParty = Boolean(this.rows.querySelector(".o_safex_device_card[data-third-party]"));
+        this.tpAck.classList.toggle("d-none", !hasThirdParty);
+        const ack = this.tpAck.querySelector("input");
+        ack.required = hasThirdParty;
+        if (!hasThirdParty) {
+            ack.checked = false;
+        }
     },
 });

@@ -10,6 +10,12 @@ class SafexRmaLine(models.Model):
         help="Single amount bundling labour and parts for this device.")
     sale_line_ids = fields.One2many('sale.order.line', 'rma_line_id', string="Quotation Lines")
 
+    def _get_quotation_model_name(self):
+        """Device model printed on the quotation: the product (with its reference) of a SafeX device,
+        "Brand Model (Third-Party)" of a third-party device."""
+        self.ensure_one()
+        return self.product_id.display_name if self.product_id else (self.device_model or '')
+
     def action_reject(self, reason):
         res = super().action_reject(reason)
         self._remove_from_quotation()

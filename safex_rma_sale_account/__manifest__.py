@@ -1,6 +1,6 @@
 {
     'name': 'SafeX RMA Sales & Invoicing',
-    'version': '18.0.1.3.0',
+    'version': '18.0.1.3.1',
     'category': 'Services/SafeX RMA',
     'summary': 'Sectioned repair quotations, dealer approval, PO gating, reminders and invoicing',
     'description': """

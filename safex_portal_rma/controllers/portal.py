@@ -7,6 +7,7 @@ from odoo.http import request
 
 from odoo.addons.portal.controllers.portal import CustomerPortal
 from odoo.addons.portal.controllers.portal import pager as portal_pager
+from odoo.addons.safex_rma_core.models.safex_rma_line import normalize_serial
 
 RMA_PER_PAGE = 10
 # Warranty data, stock, locations and costs are never sent to dealers.
@@ -24,7 +25,9 @@ SUBMIT_MAX_VERIFICATIONS = 60
 MAX_DEVICES_PER_RMA = 50
 MAX_IDENTIFIER_LENGTH = 64  # serial number / IMEI typed by the dealer
 NEW_RMA_ERRORS = ('device', 'empty', 'duplicate', 'mixed_company', 'unavailable', 'other_dealer', 'photo', 'too_many',
-                  'accessory_serial_missing', 'battery_serial', 'dock_serial', 'throttled')
+                  'accessory_serial_missing', 'battery_serial', 'dock_serial', 'throttled', 'third_party',
+                  'third_party_ack')
+MAX_TEXT_LENGTH = 128  # third-party model typed by the dealer
 ACCESSORY_KEYS = ('charger', 'dock', 'battery', 'screwdriver', 'cable', 'box')
 # Accessories whose serial number the dealer must enter when ticked (CR-03).
 SERIAL_ACCESSORY_KEYS = ('battery', 'dock')
@@ -206,6 +209,7 @@ class SafexRmaPortal(CustomerPortal):
             'error': error,
             'error_serial': (error_serial or '')[:128],
             'safex_devices': devices or [],
+            'safex_brands': request.env['safex.device.brand'].sudo().search([]),
             # Internal record ids are not sent back to the browser.
             'safex_devices_json': json.dumps([
                 {key: value for key, value in device.items() if key != 'lot_id'} for device in devices or []]),
@@ -230,6 +234,10 @@ class SafexRmaPortal(CustomerPortal):
             'distributor': '',
             # CR-04: the dealer clicked "Proceed to RMA" for a device sold through another dealer.
             'other_dealer_confirmed': '1' if post.get(f'other_dealer_confirmed_{idx}') else '',
+            # Third-party (non-SafeX) device: brand / model / serial as typed, not verified.
+            'third_party': '1' if post.get(f'third_party_{idx}') else '',
+            'tp_brand_id': (post.get(f'tp_brand_id_{idx}') or '').strip()[:16],
+            'tp_model': (post.get(f'tp_model_{idx}') or '').strip()[:MAX_TEXT_LENGTH],
         }
         for name in ('customer_name', 'customer_company', 'complaint', 'acc_other',
                      *(f'acc_{key}_sno' for key in SERIAL_ACCESSORY_KEYS)):
@@ -255,16 +263,26 @@ class SafexRmaPortal(CustomerPortal):
         if len(devices) > MAX_DEVICES_PER_RMA:
             devices = devices[:MAX_DEVICES_PER_RMA]
             return refuse('too_many')
-        # Every device is verified again: the lookups count in the session's verification limit.
-        if self._safex_verify_throttled(len(devices), SUBMIT_MAX_VERIFICATIONS):
+        safex_devices = [device for device in devices if not device['third_party']]
+        # Every SafeX device is verified again: the lookups count in the session's verification limit.
+        if self._safex_verify_throttled(len(safex_devices), SUBMIT_MAX_VERIFICATIONS):
             return refuse('throttled')
+        if len(safex_devices) < len(devices) and not post.get('third_party_ack'):
+            return refuse('third_party_ack')
 
         lines = []
-        photos_by_lot = {}
+        photos_by_line = []
         seen_lot_ids = set()
+        seen_tp_serials = set()
         Lot = request.env['stock.lot'].sudo()
+        brands = request.env['safex.device.brand'].sudo().search([])
         checks = []
         for device in devices:
+            if device['third_party']:
+                brand = brands.filtered(lambda b: str(b.id) == device['tp_brand_id'])
+                device['product_name'] = " ".join(filter(None, (brand.name, device['tp_model'])))
+                checks.append({'third_party': True, 'brand': brand})
+                continue
             check = Lot.verify_device_for_portal(device['serial'], device['imei'], dealer.id)
             checks.append(check)
             if check.get('verified'):
@@ -274,14 +292,22 @@ class SafexRmaPortal(CustomerPortal):
                               distributor=(check.get('distributor') or '') if device['other_dealer_confirmed'] else '')
         for device, check in zip(devices, checks):
             idx = device['index']
-            if not check.get('verified') or not device['complaint']:
+            if check.get('third_party'):
+                key = normalize_serial(device['serial'])
+                if not (check['brand'] and device['tp_model'] and key and device['complaint']):
+                    return refuse('third_party')
+                if key in seen_tp_serials:
+                    return refuse('duplicate')
+                seen_tp_serials.add(key)
+            elif not check.get('verified') or not device['complaint']:
                 return refuse('device')
-            if check.get('status') == 'other_dealer' and not device['other_dealer_confirmed']:
+            elif check.get('status') == 'other_dealer' and not device['other_dealer_confirmed']:
                 # Sold through another dealer: allowed only once the dealer confirmed it (popup).
                 return refuse('other_dealer', device['serial'])
-            if check['lot_id'] in seen_lot_ids:
+            elif check['lot_id'] in seen_lot_ids:
                 return refuse('duplicate')
-            seen_lot_ids.add(check['lot_id'])
+            else:
+                seen_lot_ids.add(check['lot_id'])
             try:
                 photos = [photo for photo in (
                     self._safex_read_upload(upload, PHOTO_MAX_SIZE, ('image/',))
@@ -290,14 +316,23 @@ class SafexRmaPortal(CustomerPortal):
                 return refuse('photo')
             if len(photos) > PHOTO_MAX_COUNT:
                 return refuse('photo')
-            photos_by_lot[check['lot_id']] = photos
-            vals = {
-                'lot_id': check['lot_id'],
+            photos_by_line.append(photos)
+            if check.get('third_party'):
+                vals = {
+                    'is_third_party': True,
+                    'tp_brand_id': check['brand'].id,
+                    'tp_model': device['tp_model'],
+                    'tp_serial': device['serial'],
+                    'tp_imei': device['imei'] or False,
+                }
+            else:
+                vals = {'lot_id': check['lot_id']}
+            vals.update({
                 'complaint_description': device['complaint'],
                 'end_customer_name': device['customer_name'] or False,
                 'end_customer_company': device['customer_company'] or False,
                 'acc_declared_other': device['acc_other'] or False,
-            }
+            })
             for key in ACCESSORY_KEYS:
                 vals[f'acc_declared_{key}'] = device[f'acc_{key}']
             for key in SERIAL_ACCESSORY_KEYS:
@@ -307,7 +342,8 @@ class SafexRmaPortal(CustomerPortal):
                 if not accessory_serial:
                     return refuse('accessory_serial_missing')
                 # Any battery / dock serial known in a SafeX company is accepted, not only the device's own.
-                if not Lot._safex_accessory_serial_exists(key, accessory_serial):
+                # A third-party device's accessories are recorded as given, without verification.
+                if not check.get('third_party') and not Lot._safex_accessory_serial_exists(key, accessory_serial):
                     return refuse(f'{key}_serial', accessory_serial)
                 vals[f'acc_declared_{key}_sno'] = accessory_serial
             lines.append((0, 0, vals))
@@ -317,12 +353,16 @@ class SafexRmaPortal(CustomerPortal):
         # ("RMAs Handled By", e.g. SafeX Qatar for SafeX UK): devices sold by different SafeX companies,
         # to this dealer or through another dealer, go on the same RMA. The devices are then put on the
         # RMA with their serial record of that company (see safex.rma.line.create).
+        # An RMA of third-party devices only goes to the company handling the dealer's RMAs (the dealer's
+        # default company); a mixed RMA follows its SafeX devices.
         companies = request.env['res.company'].sudo()
-        for company in Lot.browse([vals['lot_id'] for _cmd, _id, vals in lines]).company_id:
+        for company in Lot.browse([vals['lot_id'] for _cmd, _id, vals in lines if vals.get('lot_id')]).company_id:
             companies |= company._get_safex_rma_company()
         if len(companies) > 1:
             # Only when "RMAs Handled By" is not set up on the SafeX companies.
             return refuse('mixed_company', ", ".join(companies.mapped('name')))
+        if not companies:
+            companies = (dealer.company_id or request.env.user.company_id).sudo()._get_safex_rma_company()
         try:
             # Savepoint: a refused RMA must not stay half-created when we redirect back to the form.
             with request.env.cr.savepoint():
@@ -335,8 +375,8 @@ class SafexRmaPortal(CustomerPortal):
                     'user_id': False,  # the default would be the dealer's portal user
                     'line_ids': lines,
                 })
-                for line in rma.line_ids:
-                    photos = photos_by_lot.get(line.lot_id.id)
+                # The lines are created in the order of the form's devices.
+                for line, photos in zip(rma.line_ids.sorted('id'), photos_by_line):
                     if photos:
                         line.complaint_photo_ids = [Command.set(self._safex_attach(line, photos).ids)]
                 rma.action_submit()

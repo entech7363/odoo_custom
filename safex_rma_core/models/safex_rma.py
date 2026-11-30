@@ -67,6 +67,9 @@ class SafexRma(models.Model):
         help="At least one device was last sold through another dealer than this RMA's dealer.")
     # The other dealer may belong to another company than the user's: read in sudo.
     other_dealer_warning = fields.Text(compute='_compute_other_dealer_warning', compute_sudo=True)
+    has_third_party = fields.Boolean(
+        string="Contains Third-Party Devices", compute='_compute_has_third_party', store=True,
+        help="At least one device is not a SafeX device: its repair is chargeable.")
     created_from_portal = fields.Boolean(readonly=True, copy=False)
     terms = fields.Html(
         string="Terms & Conditions",
@@ -236,6 +239,11 @@ class SafexRma(models.Model):
     def _compute_has_other_dealer_device(self):
         for rma in self:
             rma.has_other_dealer_device = any(rma.line_ids.mapped('sold_through_other_dealer'))
+
+    @api.depends('line_ids.is_third_party')
+    def _compute_has_third_party(self):
+        for rma in self:
+            rma.has_third_party = any(rma.line_ids.mapped('is_third_party'))
 
     @api.depends('line_ids.sold_through_other_dealer', 'line_ids.channel_distributor_id')
     def _compute_other_dealer_warning(self):

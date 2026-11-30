@@ -61,12 +61,12 @@ class SafexRma(models.Model):
         commands = []
         # Units of the same model are kept together so that the documents can print the model once
         # with each unit's serial number beneath it (CR-06).
-        devices = devices.sorted(lambda device: (device.product_id.display_name or '', device.sequence, device.id))
+        devices = devices.sorted(lambda device: (device._get_quotation_model_name(), device.sequence, device.id))
         for device in devices:
             imei = f" (IMEI: {device.imei_1})" if device.imei_1 else ""
             commands.append(fields.Command.create({
                 'display_type': 'line_section',
-                'name': f"{device.product_id.display_name} - S/N: {device.lot_id.name}{imei}",
+                'name': f"{device._get_quotation_model_name()} - S/N: {device.device_serial}{imei}",
                 'rma_line_id': device.id,
             }))
             # Warranty / manufacturing-defect repairs are quoted at 0.00 (CR-08). The wording never

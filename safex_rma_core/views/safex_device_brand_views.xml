@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_safex_device_brand_list" model="ir.ui.view">
+        <field name="name">safex.device.brand.list</field>
+        <field name="model">safex.device.brand</field>
+        <field name="arch" type="xml">
+            <list string="Third-Party Brands" editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="active" widget="boolean_toggle" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_safex_device_brand_search" model="ir.ui.view">
+        <field name="name">safex.device.brand.search</field>
+        <field name="model">safex.device.brand</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_safex_device_brand" model="ir.actions.act_window">
+        <field name="name">Third-Party Brands</field>
+        <field name="res_model">safex.device.brand</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Add a third-party brand</p>
+            <p>Brands offered to dealers and staff when a non-SafeX device is put on an RMA.</p>
+        </field>
+    </record>
+
+</odoo>

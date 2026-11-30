@@ -20,6 +20,10 @@
                            statusbar_visible="draft,inspected,po_pending,in_repair,qc_testing,ready"/>
                 </header>
                 <sheet>
+                    <div class="alert alert-info" role="alert" invisible="not is_third_party">
+                        Third-party device (not SafeX): out of warranty, the repair is chargeable. Its serial
+                        number is recorded as given, without verification.
+                    </div>
                     <div class="alert alert-warning" role="alert" invisible="not is_repeat_device">
                         <field name="repeat_repair_warning" readonly="1"/>
                     </div>
@@ -35,17 +39,35 @@
                     </div>
                     <div class="oe_title">
                         <field name="company_id" invisible="1"/>
-                        <h1><field name="lot_id" placeholder="Serial Number" options="{'no_create': True}"
-                                   readonly="state != 'draft'"/></h1>
+                        <h1>
+                            <field name="lot_id" placeholder="Serial Number" options="{'no_create': True}"
+                                   readonly="state != 'draft'" required="not is_third_party"
+                                   invisible="is_third_party"/>
+                            <field name="device_serial" invisible="not is_third_party" readonly="1"
+                                   placeholder="Third-party serial number"/>
+                        </h1>
+                        <div>
+                            <field name="is_third_party" readonly="state != 'draft'"/>
+                            <label for="is_third_party"/>
+                        </div>
                     </div>
                     <group>
                         <group>
                             <!-- Hidden on a new device: in the RMA's Devices tab the RMA may not be saved yet,
                                  and a visible empty required field blocks the dialog. -->
                             <field name="rma_id" readonly="1" invisible="not id"/>
-                            <field name="product_id"/>
-                            <field name="imei_1"/>
-                            <field name="imei_2"/>
+                            <field name="product_id" invisible="is_third_party"/>
+                            <field name="imei_1" invisible="is_third_party"/>
+                            <field name="imei_2" invisible="is_third_party"/>
+                            <field name="tp_brand_id" string="Brand" invisible="not is_third_party"
+                                   required="is_third_party" readonly="state != 'draft'"
+                                   options="{'no_quick_create': True}"/>
+                            <field name="tp_model" invisible="not is_third_party" required="is_third_party"
+                                   readonly="state != 'draft'"/>
+                            <field name="tp_serial" string="Serial No." invisible="not is_third_party"
+                                   required="is_third_party" readonly="state != 'draft'"/>
+                            <field name="tp_imei" string="IMEI" invisible="not is_third_party"
+                                   readonly="state != 'draft'"/>
                         </group>
                         <group>
                             <field name="partner_id"/>
@@ -132,11 +154,12 @@
                                            options="{'color_field': 'color', 'no_create': True}"/>
                                 </group>
                                 <group string="Warranty Decision">
-                                    <field name="dealer_warranty_expiry" groups="base.group_user"/>
-                                    <field name="factory_warranty_expiry" groups="base.group_user"/>
-                                    <field name="under_dealer_warranty" groups="base.group_user"/>
-                                    <field name="warranty_classification" readonly="state not in ('draft', 'inspected')"/>
-                                    <field name="is_manufacturing_defect"/>
+                                    <field name="dealer_warranty_expiry" groups="base.group_user" invisible="is_third_party"/>
+                                    <field name="factory_warranty_expiry" groups="base.group_user" invisible="is_third_party"/>
+                                    <field name="under_dealer_warranty" groups="base.group_user" invisible="is_third_party"/>
+                                    <field name="warranty_classification"
+                                           readonly="is_third_party or state not in ('draft', 'inspected')"/>
+                                    <field name="is_manufacturing_defect" invisible="is_third_party"/>
                                     <field name="is_chargeable"/>
                                     <field name="warranty_decision_notes"/>
                                 </group>
@@ -201,8 +224,10 @@
             <list string="RMA Devices">
                 <field name="rma_id"/>
                 <field name="partner_id"/>
-                <field name="lot_id"/>
-                <field name="product_id"/>
+                <field name="device_serial"/>
+                <field name="device_model"/>
+                <field name="is_third_party" widget="boolean_icon" options="{'icon': 'fa-external-link'}"
+                       string="Third-Party" optional="show"/>
                 <field name="is_repeat_device" widget="boolean_icon" options="{'icon': 'history'}" optional="show"/>
                 <field name="physical_damage_suspected" optional="show"/>
                 <field name="warranty_classification" widget="badge" optional="show"
@@ -227,8 +252,10 @@
         <field name="model">safex.rma.line</field>
         <field name="arch" type="xml">
             <search>
-                <field name="lot_id"/>
+                <field name="device_serial" string="Serial Number"
+                       filter_domain="['|', ('device_serial', 'ilike', self), ('lot_id', 'ilike', self)]"/>
                 <field name="imei_1"/>
+                <field name="tp_brand_id"/>
                 <field name="rma_id"/>
                 <field name="partner_id"/>
                 <field name="technician_id"/>
@@ -242,11 +269,13 @@
                 <filter name="repeat" string="Repeat Devices" domain="[('is_repeat_device', '=', True)]"/>
                 <filter name="discrepancy" string="Accessory Discrepancy" domain="[('accessory_discrepancy', '=', True)]"/>
                 <filter name="mfg_defect" string="Manufacturing Defect" domain="[('is_manufacturing_defect', '=', True)]"/>
+                <filter name="third_party" string="Third-Party Devices" domain="[('is_third_party', '=', True)]"/>
                 <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_classification" string="Warranty Classification" context="{'group_by': 'warranty_classification'}"/>
                     <filter name="group_technician" string="Technician" context="{'group_by': 'technician_id'}"/>
                     <filter name="group_fault_category" string="Fault Category" context="{'group_by': 'fault_category_ids'}"/>
+                    <filter name="group_brand" string="Third-Party Brand" context="{'group_by': 'tp_brand_id'}"/>
                 </group>
             </search>
         </field>

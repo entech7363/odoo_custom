@@ -132,6 +132,12 @@
             <div t-if="error == 'photo'" class="alert alert-danger" role="alert">
                 Complaint photos must be images (JPG, PNG, ...) of at most 5 MB each, up to 5 photos per device.
             </div>
+            <div t-if="error == 'third_party'" class="alert alert-danger" role="alert">
+                Every third-party device needs a brand, a model, a serial number and a complaint description.
+            </div>
+            <div t-if="error == 'third_party_ack'" class="alert alert-danger" role="alert">
+                Please confirm that the repair of third-party devices is chargeable.
+            </div>
             <div t-if="error == 'accessory_serial_missing'" class="alert alert-danger" role="alert">
                 Enter the serial number of every Battery and Docking Station you send.
             </div>
@@ -171,6 +177,40 @@
                     </div>
                 </div>
 
+                <!-- Third-party (non-SafeX) device: added as typed, without verification; always chargeable. -->
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <h5 class="card-title">Add a third-party device</h5>
+                        <p class="text-muted small">For a device that is not a SafeX device. Its details are recorded as
+                            you enter them. Third-party devices are out of SafeX warranty: their repair is chargeable.</p>
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-3">
+                                <label class="form-label" for="safex_tp_brand">Brand</label>
+                                <select class="form-select" id="safex_tp_brand">
+                                    <option value="">Select a brand</option>
+                                    <option t-foreach="safex_brands" t-as="brand" t-att-value="brand.id" t-out="brand.name"/>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label" for="safex_tp_model">Model</label>
+                                <input type="text" class="form-control" id="safex_tp_model" maxlength="128"/>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label" for="safex_tp_serial">Serial Number</label>
+                                <input type="text" class="form-control" id="safex_tp_serial" maxlength="64"/>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label" for="safex_tp_imei">IMEI (optional)</label>
+                                <input type="text" class="form-control" id="safex_tp_imei" maxlength="64"/>
+                            </div>
+                            <div class="col-md-2">
+                                <button type="button" class="btn btn-secondary w-100 o_safex_add_third_party">Add</button>
+                            </div>
+                        </div>
+                        <div class="o_safex_tp_result mt-2"/>
+                    </div>
+                </div>
+
                 <div class="o_safex_device_rows"/>
 
                 <div class="d-none o_safex_device_template">
@@ -179,6 +219,7 @@
                             <div>
                                 <strong class="o_safex_device_title"/>
                                 <span class="badge text-bg-warning ms-2 d-none o_safex_other_dealer_badge"/>
+                                <span class="badge text-bg-info ms-2 d-none o_safex_third_party_badge">Third-Party - Chargeable</span>
                             </div>
                             <button type="button" class="btn btn-sm btn-link text-danger o_safex_remove_device">Remove</button>
                         </div>
@@ -187,6 +228,9 @@
                             <input type="hidden" data-name="serial"/>
                             <input type="hidden" data-name="imei"/>
                             <input type="hidden" data-name="other_dealer_confirmed"/>
+                            <input type="hidden" data-name="third_party"/>
+                            <input type="hidden" data-name="tp_brand_id"/>
+                            <input type="hidden" data-name="tp_model"/>
                             <div class="row g-2">
                                 <div class="col-md-6">
                                     <label class="form-label">Customer Name (optional)</label>
@@ -231,6 +275,13 @@
                     </div>
                 </div>
 
+                <div class="form-check mb-3 d-none o_safex_tp_ack">
+                    <input type="checkbox" class="form-check-input" id="safex_tp_ack" name="third_party_ack" value="1"/>
+                    <label class="form-check-label" for="safex_tp_ack">
+                        I understand that the repair of third-party devices is chargeable (they are not covered by
+                        SafeX warranty).
+                    </label>
+                </div>
                 <button type="submit" class="btn btn-primary o_safex_submit_rma" disabled="disabled">Submit RMA</button>
             </form>
         </t>
@@ -380,7 +431,7 @@
                 <div t-foreach="rma.line_ids" t-as="line" class="col-md-6 mb-3">
                     <div class="card h-100 o_safex_device_card">
                         <div class="card-header d-flex justify-content-between">
-                            <strong><t t-out="line.product_id.name"/> - <t t-out="line.lot_id.name"/></strong>
+                            <strong><t t-out="line.device_model"/> - <t t-out="line.device_serial"/></strong>
                             <span class="badge text-bg-light" t-out="line._get_portal_state_label()"/>
                         </div>
                         <div class="card-body small">
@@ -459,7 +510,7 @@
                             <label class="form-label">Device</label>
                             <select name="line_id" class="form-select mb-2" required="required">
                                 <t t-foreach="rma.line_ids.filtered(lambda l: l.state in ('quoted', 'po_pending'))" t-as="line">
-                                    <option t-att-value="line.id"><t t-out="line.product_id.name"/> - <t t-out="line.lot_id.name"/></option>
+                                    <option t-att-value="line.id"><t t-out="line.device_model"/> - <t t-out="line.device_serial"/></option>
                                 </t>
                             </select>
                             <label class="form-label">Reason (mandatory)</label>

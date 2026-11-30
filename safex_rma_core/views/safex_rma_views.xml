@@ -43,6 +43,10 @@
                         <field name="has_other_dealer_device" invisible="1"/>
                         <field name="other_dealer_warning" readonly="1" class="d-block"/>
                     </div>
+                    <div class="alert alert-info" role="alert" invisible="not has_third_party">
+                        <field name="has_third_party" invisible="1"/>
+                        Contains third-party devices: their repair is chargeable.
+                    </div>
                     <div class="oe_title">
                         <h1><field name="name" readonly="1"/></h1>
                     </div>
@@ -68,8 +72,10 @@
                             <field name="line_ids" readonly="state in ('dispatched', 'closed', 'cancel')">
                                 <list decoration-danger="sold_through_other_dealer">
                                     <field name="sequence" widget="handle"/>
-                                    <field name="lot_id"/>
-                                    <field name="product_id"/>
+                                    <field name="device_serial" string="Serial Number"/>
+                                    <field name="device_model"/>
+                                    <field name="is_third_party" widget="boolean_icon"
+                                           options="{'icon': 'fa-external-link'}" string="Third-Party" optional="show"/>
                                     <field name="sold_through_other_dealer" column_invisible="1"/>
                                     <field name="channel_distributor_id" optional="show"/>
                                     <field name="channel_status" widget="badge" optional="show"
@@ -170,6 +176,8 @@
                 <field name="company_id" groups="base.group_multi_company" optional="show"/>
                 <field name="has_other_dealer_device" string="Other Dealer Devices" optional="show"
                        widget="boolean_icon" options="{'icon': 'fa-exclamation-triangle'}"/>
+                <field name="has_third_party" string="Third-Party" optional="show"
+                       widget="boolean_icon" options="{'icon': 'fa-external-link'}"/>
                 <field name="state" widget="badge"
                        decoration-info="state in ('submitted', 'received')"
                        decoration-warning="state in ('inspection', 'processing')"
@@ -188,7 +196,7 @@
                 <field name="partner_id"/>
                 <field name="inbound_awb"/>
                 <field name="po_number"/>
-                <field name="line_ids" string="Serial Number" filter_domain="[('line_ids.lot_id.name', 'ilike', self)]"/>
+                <field name="line_ids" string="Serial Number" filter_domain="[('line_ids.device_serial', 'ilike', self)]"/>
                 <filter name="to_receive" string="To Receive" domain="[('state', '=', 'submitted')]"/>
                 <filter name="in_progress" string="In Progress" domain="[('state', 'in', ('received', 'inspection', 'processing'))]"/>
                 <filter name="po_pending" string="PO Pending" domain="[('has_po_pending', '=', True)]"/>
@@ -196,6 +204,8 @@
                         domain="[('has_po_pending', '=', True), ('po_status', '=', 'submitted')]"/>
                 <filter name="other_dealer" string="Devices from other dealers"
                         domain="[('has_other_dealer_device', '=', True)]"/>
+                <filter name="third_party" string="Contains third-party devices"
+                        domain="[('has_third_party', '=', True)]"/>
                 <filter name="ready" string="Ready to Dispatch" domain="[('can_dispatch', '=', True), ('state', 'in', ('inspection', 'processing'))]"/>
                 <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>

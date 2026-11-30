@@ -1,6 +1,6 @@
 {
     'name': 'SafeX Dealer Portal RMA',
-    'version': '18.0.1.3.2',
+    'version': '18.0.1.4.0',
     'category': 'Website/Portal',
     'summary': 'Dealer portal: device verification, multi-device RMA, quotation review and PO entry',
     'description': """

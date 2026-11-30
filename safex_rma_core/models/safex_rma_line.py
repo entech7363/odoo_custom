@@ -1,3 +1,5 @@
+import re
+
 from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
@@ -18,6 +20,16 @@ LINE_STATES = [
     ('ready', "Ready"),
     ('rejected', "Rejected / Return As-Is"),
 ]
+
+# Third-party (non-SafeX) devices: never under SafeX warranty, always charged.
+THIRD_PARTY_CLASSIFICATION = 'out_of_warranty'
+THIRD_PARTY_FIELDS = ('tp_brand_id', 'tp_model', 'tp_serial', 'tp_imei')
+
+
+def normalize_serial(serial):
+    """Serial number compared ignoring case, spaces and separators ("ab-12 34" = "AB1234")."""
+    return re.sub(r'[\s\-_./]', '', serial or '').upper()
+
 
 CHARGEABLE_CLASSIFICATIONS = ('out_of_warranty', 'warranty_rejected', 'physical_damage', 'replacement_recommended')
 
@@ -49,7 +61,24 @@ class SafexRmaLine(models.Model):
 
     # Device identity
     # CR-01: each SafeX company has its own serial record of a device: the RMA's company's one.
-    lot_id = fields.Many2one('stock.lot', string="Serial Number", required=True, index=True, check_company=True)
+    # Empty for a third-party device (Option 1: nothing is created in Inventory for it).
+    lot_id = fields.Many2one('stock.lot', string="Serial Number", index=True, check_company=True)
+    # Third-party (non-SafeX) device: identified by the brand, model and serial typed on the RMA, without
+    # verification; always out of warranty and chargeable.
+    # default=False: always in the create values, so the device identity check runs on every new device.
+    is_third_party = fields.Boolean(
+        string="Third-Party Device", default=False, tracking=True,
+        help="Not a SafeX device: identified by its brand, model and serial number as typed, without "
+             "verification. Always out of warranty: the repair is chargeable.")
+    tp_brand_id = fields.Many2one('safex.device.brand', string="Brand", tracking=True)
+    tp_model = fields.Char(string="Model", tracking=True)
+    tp_serial = fields.Char(string="Third-Party Serial Number", tracking=True)
+    tp_imei = fields.Char(string="Third-Party IMEI")
+    tp_serial_key = fields.Char(compute='_compute_tp_serial_key', store=True, index=True)
+    # SafeX or third-party: what the documents, emails and portal print for the device.
+    device_model = fields.Char(string="Device", compute='_compute_device_identity', store=True)
+    device_serial = fields.Char(string="Device Serial No.", compute='_compute_device_identity', store=True,
+                                index='trigram')
     # CR-04: who the device was last sold to outside SafeX, when it was put on the RMA (stored: the
     # situation at RMA time). Any device can be on an RMA of any dealer; the others are only flagged.
     channel_distributor_id = fields.Many2one(
@@ -64,7 +93,7 @@ class SafexRmaLine(models.Model):
         ('not_sold', "Not sold to a dealer"),
     ], string="Sales Channel", compute='_compute_channel_status', store=True)
     product_id = fields.Many2one(related='lot_id.product_id', store=True, string="Device Model")
-    imei_1 = fields.Char(related='lot_id.imei_1', string="IMEI 1")
+    imei_1 = fields.Char(string="IMEI 1", compute='_compute_imei_1', search='_search_imei_1')
     imei_2 = fields.Char(related='lot_id.imei_2', string="IMEI 2")
     end_customer_name = fields.Char(string="Customer Name")
     end_customer_company = fields.Char(string="Customer Company")
@@ -180,10 +209,34 @@ class SafexRmaLine(models.Model):
             else:
                 line.safex_stage_page = pages.get(line.state, 'accessories')
 
-    @api.depends('rma_id.name', 'lot_id.name', 'product_id')
+    @api.depends('rma_id.name', 'device_model', 'device_serial')
     def _compute_display_name(self):
         for line in self:
-            line.display_name = f"{line.rma_id.name or ''} - {line.product_id.name or ''} [{line.lot_id.name or ''}]"
+            line.display_name = f"{line.rma_id.name or ''} - {line.device_model or ''} [{line.device_serial or ''}]"
+
+    @api.depends('tp_serial')
+    def _compute_tp_serial_key(self):
+        for line in self:
+            line.tp_serial_key = normalize_serial(line.tp_serial) or False
+
+    @api.depends('is_third_party', 'lot_id.name', 'product_id.name', 'tp_brand_id.name', 'tp_model', 'tp_serial')
+    def _compute_device_identity(self):
+        for line in self:
+            if line.is_third_party:
+                name = " ".join(part for part in (line.tp_brand_id.name, line.tp_model) if part)
+                line.device_model = self.env._("%s (Third-Party)", name) if name else self.env._("Third-Party Device")
+                line.device_serial = (line.tp_serial or '').strip() or False
+            else:
+                line.device_model = line.product_id.name or False
+                line.device_serial = line.lot_id.name or False
+
+    @api.depends('is_third_party', 'lot_id.imei_1', 'tp_imei')
+    def _compute_imei_1(self):
+        for line in self:
+            line.imei_1 = line.tp_imei if line.is_third_party else line.lot_id.imei_1
+
+    def _search_imei_1(self, operator, value):
+        return ['|', ('lot_id.imei_1', operator, value), ('tp_imei', operator, value)]
 
     @api.depends(*[f'acc_declared_{acc}' for acc in ACCESSORIES], *[f'acc_received_{acc}' for acc in ACCESSORIES],
                  'acc_declared_other', 'acc_received_other')
@@ -230,10 +283,24 @@ class SafexRmaLine(models.Model):
                 body = self.env._("SN %(serial)s was sold through %(distributor)s, not through %(dealer)s.", **values)
             line.rma_id.message_post(body=body, subtype_xmlid='mail.mt_note')
 
-    @api.depends('lot_id')
+    @api.depends('lot_id', 'is_third_party', 'tp_serial_key')
     def _compute_repeat_device_info(self):
         # CR-01: a device serviced under its serial record of another SafeX company is a repeat device too.
         for line in self:
+            if line.is_third_party:
+                # Third-party devices have no serial record: their earlier repairs are found on the RMAs.
+                previous = line.browse()
+                if line.tp_serial_key:
+                    previous = self.sudo().search([
+                        ('is_third_party', '=', True),
+                        ('tp_serial_key', '=', line.tp_serial_key),
+                        ('state', '=', 'ready'),
+                        ('id', '!=', line._origin.id or 0),
+                    ]).sorted(lambda other: (other.repair_date or fields.Date.to_date('1900-01-01'), other.id))[-1:]
+                line.last_repair_date = previous.repair_date
+                line.last_rma_number = previous.rma_id.name or False
+                line.is_repeat_device = bool(previous)
+                continue
             lots = line.lot_id._safex_device_lots().filtered(lambda lot: lot.last_repair_date or lot.last_rma_number)
             lot = lots.sorted(lambda lot: (lot.last_repair_date or fields.Date.to_date('1900-01-01'), lot.id))[-1:]
             line.last_repair_date = lot.last_repair_date
@@ -258,16 +325,30 @@ class SafexRmaLine(models.Model):
             line.factory_warranty_expiry = lot.factory_warranty_expiry
             line.under_dealer_warranty = bool(lot) and lot._is_under_dealer_warranty()
 
-    @api.depends('warranty_classification', 'is_manufacturing_defect')
+    @api.depends('warranty_classification', 'is_manufacturing_defect', 'is_third_party')
     def _compute_is_chargeable(self):
         # CR-08: a manufacturing defect is never charged (0.00 quotation line, like Under Warranty),
-        # whatever its warranty classification.
+        # whatever its warranty classification. A third-party device is always charged.
         for line in self:
-            line.is_chargeable = (
+            line.is_chargeable = line.is_third_party or (
                 line.warranty_classification in CHARGEABLE_CLASSIFICATIONS and not line.is_manufacturing_defect)
+
+    @api.model
+    def _prepare_third_party_vals(self, vals):
+        """Keep a device either SafeX (serial record) or third-party (typed details), never both."""
+        if 'is_third_party' not in vals:
+            return vals
+        vals = dict(vals)
+        if vals['is_third_party']:
+            vals['lot_id'] = False
+            vals['is_manufacturing_defect'] = False
+        else:
+            vals.update(dict.fromkeys(THIRD_PARTY_FIELDS, False))
+        return vals
 
     @api.model_create_multi
     def create(self, vals_list):
+        vals_list = [self._prepare_third_party_vals(vals) for vals in vals_list]
         # A device sold by another SafeX company (e.g. SafeX UK) is put on the RMA with its serial record
         # of the RMA's company (e.g. SafeX Qatar, which handles all the RMAs), created if needed.
         for vals in vals_list:
@@ -283,10 +364,39 @@ class SafexRmaLine(models.Model):
         return lines
 
     def write(self, vals):
+        if 'is_third_party' in vals:
+            changed = self.filtered(lambda line: line.is_third_party != bool(vals['is_third_party']))
+            locked = changed.filtered(lambda line: line.state != 'draft')
+            if locked:
+                raise UserError(self.env._(
+                    "%s: a device can only be switched between SafeX and third-party before its physical "
+                    "inspection is validated.", ", ".join(locked.mapped('display_name'))))
+            vals = self._prepare_third_party_vals(vals)
         res = super().write(vals)
         if vals.get('lot_id'):
             self.filtered(lambda line: line.rma_id.state != 'draft')._safex_log_other_dealer_devices()
         return res
+
+    @api.constrains('is_third_party', 'lot_id', 'tp_brand_id', 'tp_model', 'tp_serial')
+    def _check_device_identity(self):
+        for line in self:
+            if not line.is_third_party:
+                if not line.lot_id:
+                    raise ValidationError(self.env._(
+                        "Select the serial number of the device, or tick Third-Party Device."))
+                continue
+            missing = [line._fields[name].string for name in ('tp_brand_id', 'tp_model', 'tp_serial')
+                       if not (line[name].strip() if isinstance(line[name], str) else line[name])]
+            if missing:
+                raise ValidationError(self.env._(
+                    "Third-party device: fill in %s.", ", ".join(missing)))
+
+    @api.constrains('is_third_party', 'warranty_classification')
+    def _check_third_party_classification(self):
+        for line in self.filtered('is_third_party'):
+            if line.warranty_classification not in (False, THIRD_PARTY_CLASSIFICATION):
+                raise ValidationError(self.env._(
+                    "%s is a third-party device: it is always Out of Warranty.", line.display_name))
 
     @api.constrains('not_received')
     def _check_not_received(self):
@@ -298,11 +408,12 @@ class SafexRmaLine(models.Model):
                 raise ValidationError(self.env._(
                     "%s cannot be both an Unexpected Device and Not Received.", line.display_name))
 
-    @api.constrains('lot_id', 'rma_id', 'not_received')
+    @api.constrains('lot_id', 'rma_id', 'not_received', 'is_third_party', 'tp_serial')
     def _check_open_rma_duplicates(self):
         """A device can be on only one open RMA, and only once per RMA (rejected and not received
         devices excluded: the dealer may send a device that never arrived on a new RMA). CR-01: the
         serial records of the same device in the other SafeX companies are the same device."""
+        self._check_open_rma_third_party_duplicates()
         lines = self.filtered(lambda line: line.lot_id and line.state != 'rejected' and not line.not_received
                               and line.rma_id.state in OPEN_RMA_STATES)
         if not lines:
@@ -329,6 +440,29 @@ class SafexRmaLine(models.Model):
             raise ValidationError(self.env._(
                 "Serial %(serial)s is already on open RMA %(rma)s.",
                 serial=line.lot_id.name, rma=clash.rma_id.name))
+
+    def _check_open_rma_third_party_duplicates(self):
+        """Same rule for third-party devices, on their serial number typed in any format."""
+        lines = self.filtered(lambda line: line.is_third_party and line.tp_serial_key and line.state != 'rejected'
+                              and not line.not_received and line.rma_id.state in OPEN_RMA_STATES)
+        if not lines:
+            return
+        others = self.sudo().search([
+            ('is_third_party', '=', True),
+            ('tp_serial_key', 'in', list(set(lines.mapped('tp_serial_key')))),
+            ('state', '!=', 'rejected'),
+            ('not_received', '=', False),
+            ('rma_id.state', 'in', OPEN_RMA_STATES),
+        ])
+        for line in lines:
+            clash = others.filtered(lambda other: other.tp_serial_key == line.tp_serial_key and other.id != line.id)[:1]
+            if not clash:
+                continue
+            if clash.rma_id == line.rma_id:
+                raise ValidationError(self.env._(
+                    "Serial %(serial)s is entered twice on %(rma)s.", serial=line.tp_serial, rma=line.rma_id.name))
+            raise ValidationError(self.env._(
+                "Serial %(serial)s is already on open RMA %(rma)s.", serial=line.tp_serial, rma=clash.rma_id.name))
 
     def _sync_inspection_lines(self):
         """Add the active checklist items a device does not have yet, pre-filled with their default option."""
@@ -379,7 +513,9 @@ class SafexRmaLine(models.Model):
                 'physical_inspector_id': line.physical_inspector_id.id or self.env.user.id,
                 'physical_inspection_date': fields.Datetime.now(),
             }
-            if not line.warranty_classification:
+            if line.is_third_party:
+                vals['warranty_classification'] = THIRD_PARTY_CLASSIFICATION
+            elif not line.warranty_classification:
                 suggested = line.inspection_line_ids.option_id.filtered('suggested_classification')[:1]
                 if suggested:
                     vals['warranty_classification'] = suggested.suggested_classification
@@ -407,7 +543,8 @@ class SafexRmaLine(models.Model):
             else:
                 next_state = 'quoted'
             line.write({'state': next_state, 'diagnostic_date': fields.Datetime.now()})
-            line.lot_id.sudo().warranty_classification = line.warranty_classification
+            if line.lot_id:
+                line.lot_id.sudo().warranty_classification = line.warranty_classification
             line.rma_id.message_post(body=self.env._(
                 "Technical inspection of %(device)s: %(classification)s -> %(state)s",
                 device=line.display_name,
@@ -486,7 +623,7 @@ class SafexRmaLine(models.Model):
         return self._safex_reload_action()
 
     def _update_serial_history(self):
-        for line in self:
+        for line in self.filtered('lot_id'):
             # All the serial records of the device (linked SafeX companies) keep its service history.
             line.lot_id._safex_device_lots().write({
                 'last_repair_date': line.repair_date or fields.Date.context_today(line),
