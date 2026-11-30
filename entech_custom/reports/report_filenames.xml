@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <!-- Downloaded / emailed PDF names carry the revision once there is one, e.g. "Quotation - QTN_23390_R2". -->
+    <record id="sale.action_report_saleorder" model="ir.actions.report">
+        <field name="print_report_name">((object.state in ('draft', 'sent') and 'Quotation - %s' % object.name) or 'Order - %s' % object.name) + (('_R%s' % object.revision_number) if object.revision_number else '')</field>
+    </record>
+
+    <record id="purchase.action_report_purchase_order" model="ir.actions.report">
+        <field name="print_report_name">((object.state in ('draft', 'sent') and 'Request for Quotation - %s' % object.name) or 'Purchase Order - %s' % object.name) + (('_R%s' % object.revision_number) if object.revision_number else '')</field>
+    </record>
+
+    <record id="purchase.report_purchase_quotation" model="ir.actions.report">
+        <field name="print_report_name">'Request for Quotation - %s' % object.name + (('_R%s' % object.revision_number) if object.revision_number else '')</field>
+    </record>
+
+    <!-- The Request for Quotation print shows the revision like the Purchase Order print (P00713/R2). -->
+    <template id="purchase_quotation_document_revision" inherit_id="purchase.report_purchasequotation_document">
+        <xpath expr="//t[@t-set='layout_document_title']/span/span[@t-field='o.name']" position="replace">
+            <span t-esc="o.revision_display_name"/>
+        </xpath>
+    </template>
+</odoo>

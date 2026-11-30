@@ -4,7 +4,11 @@ from odoo import _, api, fields, models
 from odoo.tools import is_html_empty
 
 class SaleOrder(models.Model):
-    _inherit = 'sale.order'
+    _name = 'sale.order'
+    _inherit = ['sale.order', 'entech.revision.mixin']
+
+    # Line edits in these states (the customer has seen the quotation) raise the revision.
+    _revision_states = ('sent', 'to_approve', 'sale')
 
     Customer_RFQ = fields.Char(string="RFQ NO")
     Customer_RFQ_date = fields.Date(string="RFQ Date")
@@ -17,9 +21,9 @@ class SaleOrder(models.Model):
     delivery_schedule = fields.Char(string='Delivery Schedule')
     # poc_name = fields.Char(string="POC")
     revision_number = fields.Integer(
-        string="Revision Number",
-        default=0,
-    )
+        string="Revision Number", default=0, copy=False,
+        help="Raised automatically when the lines of a sent quotation or confirmed order change; "
+             "can also be set by hand.")
     revision_message_id = fields.Many2one('mail.message', copy=False, readonly=True)
     poc_id = fields.Many2one('res.partner', string='Point of Contact',
                              domain="[('parent_id', '=', partner_id), ('type', '=', 'contact')]")
@@ -41,29 +45,23 @@ class SaleOrder(models.Model):
             else:
                 order.poc_id = False
 
-    def write(self, vals):
-        if 'revision_number' not in vals:
-            return super().write(vals)
-        old_values = {order.id: order.revision_number for order in self}
-        res = super().write(vals)
-        for order in self.filtered(lambda o: o.revision_number != old_values[o.id]):
-            order._post_latest_revision_message(old_values[order.id])
-        return res
+    def _revision_line_values(self, line):
+        return [line.product_id.id or 0, '%.6f' % line.product_uom_qty, line.product_uom.id or 0,
+                '%.6f' % line.price_unit, '%.6f' % (line.discount or 0.0), sorted(line.tax_id._origin.ids)]
 
-    def _post_latest_revision_message(self, old_value):
-        """The chatter keeps a single revision line, for the latest revision only: each manual
-        correction would otherwise add a "Revision Number" line of its own."""
-        self.ensure_one()
-        self._remove_revision_messages()
-        message = self.message_post(
-            body=Markup("<b>%s</b> %s &rarr; %s") % (_("Revision:"), old_value, self.revision_number),
-            subtype_xmlid='mail.mt_note',
-        )
-        self.with_context(tracking_disable=True).revision_message_id = message
+    def _revision_lines(self):
+        # Down payment lines are added by invoicing, not by a change of the quotation.
+        return super()._revision_lines().filtered(lambda line: not line.is_downpayment)
+
+    @api.onchange('order_line', 'currency_id')
+    def _onchange_lines_revision_number(self):
+        self._revision_onchange()
+
+    def write(self, vals):
+        return self._revision_write(lambda orders, values: super(SaleOrder, orders).write(values), vals)
 
     def _remove_revision_messages(self):
-        self.ensure_one()
-        self.sudo().revision_message_id.unlink()
+        super()._remove_revision_messages()
         # Lines logged by the former "Revision Number" field tracking.
         field = self.env['ir.model.fields'].sudo()._get('sale.order', 'revision_number')
         trackings = self.env['mail.tracking.value'].sudo().search([

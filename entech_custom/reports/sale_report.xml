@@ -214,7 +214,7 @@
         <xpath expr="//t[@t-set='layout_document_title']/span[@t-field='doc.name']" position="replace">
             <span>
                 <t t-esc="doc.name"/>
-                <t t-if="doc.state in ['draft', 'sent', 'to approve'] and doc.revision_number">
+                <t t-if="doc.state in ['draft', 'sent', 'to_approve'] and doc.revision_number">
                     / R
                     <t t-esc="doc.revision_number"/>
                 </t>
