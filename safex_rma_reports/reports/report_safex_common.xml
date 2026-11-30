@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Building blocks shared by the SafeX RMA documents (style: static/src/scss/safex_report.scss). -->
+
+    <!-- Recipient block of the layout's address slot. Expects: doc (its partner_id is printed), safex_address_label,
+         safex_address_fields. -->
+    <template id="report_safex_address">
+        <div class="o_safex_address">
+            <span class="o_safex_label" t-out="safex_address_label"/>
+            <div t-field="doc.partner_id"
+                 t-options='{"widget": "contact", "fields": safex_address_fields, "no_marker": True}'/>
+        </div>
+    </template>
+
+    <!-- Device cell: model, then serial number (bold) and IMEIs. Expects: line (safex.rma.line);
+         safex_hide_model to print the serial / IMEI only (model already printed on a group row). -->
+    <template id="report_safex_device">
+        <div t-if="not safex_hide_model" t-out="line.device_model"/>
+        <div class="o_safex_serial">S/N: <t t-out="line.device_serial"/></div>
+        <div t-if="line.imei_1" class="o_safex_muted">IMEI 1: <t t-out="line.imei_1"/></div>
+        <div t-if="line.imei_2" class="o_safex_muted">IMEI 2: <t t-out="line.imei_2"/></div>
+    </template>
+
+    <!-- Standard closing statement of every RMA document. -->
+    <template id="report_safex_generated_note">
+        <div class="o_safex_generated_note">
+            This is a computer-generated document and does not require a signature.
+        </div>
+    </template>
+
+</odoo>

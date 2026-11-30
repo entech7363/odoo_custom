@@ -48,8 +48,8 @@
         </thead>
         <tbody>
             <tr t-foreach="object.line_ids" t-as="line">
-                <td style="border: 1px solid #ccc;" t-out="line.product_id.display_name or ''">Device</td>
-                <td style="border: 1px solid #ccc;" t-out="line.lot_id.name or ''">SN0001</td>
+                <td style="border: 1px solid #ccc;" t-out="line.device_model or ''">Device</td>
+                <td style="border: 1px solid #ccc;" t-out="line.device_serial or ''">SN0001</td>
             </tr>
         </tbody>
     </table>
@@ -85,8 +85,8 @@
         </thead>
         <tbody>
             <tr t-foreach="received_lines" t-as="line">
-                <td style="border: 1px solid #ccc;" t-out="line.product_id.name or ''">Device</td>
-                <td style="border: 1px solid #ccc;" t-out="line.lot_id.name or ''">SN0001</td>
+                <td style="border: 1px solid #ccc;" t-out="line.device_model or ''">Device</td>
+                <td style="border: 1px solid #ccc;" t-out="line.device_serial or ''">SN0001</td>
                 <td style="border: 1px solid #ccc;" t-out="', '.join(object.get_received_accessory_details(line)) or '-'">Charger</td>
             </tr>
         </tbody>
@@ -98,17 +98,17 @@
     <p><strong>Discrepancies</strong></p>
     <ul t-if="missing_devices or unexpected_devices or accessory_lines or damaged_lines">
         <li t-foreach="missing_devices" t-as="line">
-            <t t-out="line.product_id.name or ''">Device</t> (S/N <t t-out="line.lot_id.name or ''">SN0001</t>): declared on the RMA but not received.
+            <t t-out="line.device_model or ''">Device</t> (S/N <t t-out="line.device_serial or ''">SN0001</t>): declared on the RMA but not received.
         </li>
         <li t-foreach="unexpected_devices" t-as="line">
-            <t t-out="line.product_id.name or ''">Device</t> (S/N <t t-out="line.lot_id.name or ''">SN0001</t>): received but not declared on the RMA.
+            <t t-out="line.device_model or ''">Device</t> (S/N <t t-out="line.device_serial or ''">SN0001</t>): received but not declared on the RMA.
         </li>
         <li t-foreach="accessory_lines" t-as="line">
-            <t t-out="line.product_id.name or ''">Device</t> (S/N <t t-out="line.lot_id.name or ''">SN0001</t>): accessories not received:
+            <t t-out="line.device_model or ''">Device</t> (S/N <t t-out="line.device_serial or ''">SN0001</t>): accessories not received:
             <t t-out="', '.join(object.get_missing_accessory_labels(line))">Charger</t>.
         </li>
         <li t-foreach="damaged_lines" t-as="line">
-            <t t-out="line.product_id.name or ''">Device</t> (S/N <t t-out="line.lot_id.name or ''">SN0001</t>): physical damage found<t t-if="line.physical_inspection_notes">:
+            <t t-out="line.device_model or ''">Device</t> (S/N <t t-out="line.device_serial or ''">SN0001</t>): physical damage found<t t-if="line.physical_inspection_notes">:
             <t t-out="line.physical_inspection_notes or ''">Notes</t></t>.
         </li>
     </ul>
@@ -119,7 +119,7 @@
         <ul>
             <t t-foreach="part_lines" t-as="line">
                 <li t-foreach="line.part_line_ids" t-as="part">
-                    <t t-out="line.product_id.name or ''">Device</t> (S/N <t t-out="line.lot_id.name or ''">SN0001</t>):
+                    <t t-out="line.device_model or ''">Device</t> (S/N <t t-out="line.device_serial or ''">SN0001</t>):
                     <t t-out="part.product_id.name or ''">Part</t> x <t t-out="'%g' % part.quantity">1</t>
                 </li>
             </t>

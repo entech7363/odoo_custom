@@ -11,13 +11,14 @@
         <xpath expr="//t[@t-elif=&quot;line.display_type == 'line_section'&quot;]/td/span" position="replace">
             <t t-set="safex_device" t-value="line.sale_line_ids.rma_line_id[:1]"/>
             <t t-if="safex_device">
-                <div t-if="safex_device.product_id != safex_previous_model" t-out="safex_device.product_id.display_name"/>
+                <t t-set="safex_device_model" t-value="safex_device._get_quotation_model_name()"/>
+                <div t-if="safex_device_model != safex_previous_model" t-out="safex_device_model"/>
                 <div class="fw-normal ps-3">
-                    S/N: <t t-out="safex_device.lot_id.name"/>
+                    S/N: <t t-out="safex_device.device_serial"/>
                     <t t-if="safex_device.imei_1"> &#160;|&#160; IMEI: <t t-out="safex_device.imei_1"/></t>
                     <t t-if="safex_device.imei_2"> &#160;|&#160; IMEI 2: <t t-out="safex_device.imei_2"/></t>
                 </div>
-                <t t-set="safex_previous_model" t-value="safex_device.product_id"/>
+                <t t-set="safex_previous_model" t-value="safex_device_model"/>
             </t>
             <t t-else="">
                 <span t-if="line.name" t-field="line.name" t-options="{'widget': 'text'}">A section title</span>

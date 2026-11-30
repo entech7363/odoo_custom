@@ -6,7 +6,7 @@ class SaleOrder(models.Model):
 
     def _get_safex_grouped_lines(self):
         """Order lines of an RMA quotation grouped for printing (CR-06):
-        ([{'product': product, 'units': [{'device': rma line, 'lines': priced lines}]}], other lines).
+        ([{'product': product, 'name': model name, 'units': [{'device': rma line, 'lines': priced lines}]}], other lines).
         Units of the same model are printed under one model heading, whatever their order on the
         quotation. Presentation only: the order lines are not changed."""
         self.ensure_one()
@@ -21,8 +21,10 @@ class SaleOrder(models.Model):
                 continue
             if device not in units:
                 units[device] = {'device': device, 'lines': line.browse()}
-                groups.setdefault(device.product_id, {'product': device.product_id, 'units': []})
-                groups[device.product_id]['units'].append(units[device])
+                key = device.product_id or device.device_model or ''
+                groups.setdefault(key, {'product': device.product_id, 'name': device._get_quotation_model_name(),
+                                        'units': []})
+                groups[key]['units'].append(units[device])
             if not line.display_type:
                 units[device]['lines'] |= line
         return list(groups.values()), others

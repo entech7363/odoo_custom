@@ -68,13 +68,15 @@ class SafexRma(models.Model):
         return res
 
     def _get_lines_by_product(self, lines=None):
-        """[(product, devices)] keeping the first-appearance order: documents print the model once
-        with each unit beneath it (CR-06)."""
+        """[(model name, devices)] keeping the first-appearance order: documents print the model once
+        with each unit beneath it (CR-06). Third-party devices are grouped by brand and model."""
         lines = self.line_ids if lines is None else lines
         groups = {}
         for line in lines:
-            groups[line.product_id] = groups.get(line.product_id, line.browse()) | line
-        return list(groups.items())
+            key = line.product_id or line.device_model or ''
+            name, devices = groups.get(key, (line.device_model or '', line.browse()))
+            groups[key] = (name, devices | line)
+        return list(groups.values())
 
     def _get_report_received_lines(self):
         """Devices physically received (declared devices found in the carton and unexpected ones)."""

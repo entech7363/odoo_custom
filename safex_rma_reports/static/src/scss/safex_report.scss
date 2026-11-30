@@ -1,12 +1,185 @@
-// Long text (dealer notes, descriptions, a long word or number without spaces) wraps inside its
-// column instead of widening the table past the right margin: with an automatic table layout,
-// wkhtmltopdf sizes the table on the longest unbreakable word.
+// SafeX RMA documents (RMA Reference, Inspection Report, Final Service Report, Packing List,
+// Repair Quotation): one house style. wkhtmltopdf runs an old WebKit: no flex / grid layout,
+// so grids are tables and side-by-side values are inline blocks.
+
+$o-safex-dark: #1F1F1F;      // table headers, text
+$o-safex-accent: #F2B705;    // section rule, address bar
+$o-safex-box: #F3F3F1;       // information boxes, model rows
+$o-safex-border: #D4D4D0;    // table borders
+$o-safex-muted: #666666;     // labels
+$o-safex-text: #444444;
+
+// Small uppercase caption above a value (also used in the address and title, outside the page div).
+.o_safex_label {
+    display: block;
+    font-family: Helvetica, Arial, sans-serif;
+    font-size: 9px;
+    font-weight: bold;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+    color: $o-safex-muted;
+}
+
+// Document title (printed by the layout in its h2, with the company's colour and font).
+.o_safex_title {
+    font-family: Helvetica, Arial, sans-serif !important;
+    font-size: 26px !important;
+    font-weight: bold !important;
+    color: #1F1F1F !important;
+}
+
+// Document number under the title (the title is printed by the layout, outside the page div).
+.o_safex_subtitle {
+    display: block;
+    margin-top: 2px;
+    font-family: Helvetica, Arial, sans-serif;
+    font-size: 15px;
+    font-weight: normal;
+    color: $o-safex-muted;
+}
+
+// Recipient block: yellow bar on the left, name in bold, no italics.
+.o_safex_address {
+    border-left: 3px solid $o-safex-accent;
+    padding-left: 10px;
+    font-family: Helvetica, Arial, sans-serif;
+    font-size: 12px;
+    color: $o-safex-dark;
+    * {
+        font-style: normal !important;
+    }
+    [itemprop="name"] {
+        font-weight: bold;
+    }
+}
+
 .o_safex_report {
+    font-family: Helvetica, Arial, sans-serif;
+    font-size: 12px;
+    color: $o-safex-dark;
+
+    // Long text (dealer notes, descriptions, a long word or number without spaces) wraps inside its
+    // column instead of widening the table past the right margin: with an automatic table layout,
+    // wkhtmltopdf sizes the table on the longest unbreakable word.
     table {
         table-layout: fixed;
         width: 100%;
     }
     td, th, div, p, span {
         word-wrap: break-word;
+    }
+
+    // Section heading: uppercase, yellow rule beneath.
+    .o_safex_section {
+        margin: 22px 0 8px 0;
+        padding-bottom: 4px;
+        border-bottom: 2px solid $o-safex-accent;
+        font-size: 13px;
+        font-weight: bold;
+        text-transform: uppercase;
+        page-break-after: avoid;
+    }
+
+    // Grey information boxes (label + value), four per row.
+    table.o_safex_info {
+        border-collapse: separate;
+        border-spacing: 3px;
+        margin-bottom: 6px;
+        td {
+            background-color: $o-safex-box;
+            padding: 7px 9px;
+            vertical-align: top;
+        }
+    }
+
+    // Data table: black header row, light borders.
+    table.o_safex_table {
+        border-collapse: collapse;
+        border: 1px solid $o-safex-border;
+        margin-bottom: 6px;
+        th {
+            background-color: $o-safex-dark;
+            color: #FFFFFF;
+            font-size: 9.5px;
+            font-weight: bold;
+            text-transform: uppercase;
+            text-align: left;
+            padding: 7px 9px;
+            border: 0;
+        }
+        td {
+            padding: 7px 9px;
+            vertical-align: top;
+            border-top: 1px solid $o-safex-border;
+            border-left: 0;
+            border-right: 0;
+        }
+        tr.o_safex_group td {
+            background-color: $o-safex-box;
+            font-weight: bold;
+        }
+        tr.o_safex_total td {
+            font-weight: bold;
+        }
+        tr {
+            page-break-inside: avoid;
+        }
+        .text-end {
+            text-align: right;
+        }
+    }
+
+    .o_safex_serial {
+        font-size: 10.5px;
+        font-weight: bold;
+    }
+    .o_safex_muted {
+        font-size: 10.5px;
+        color: $o-safex-muted;
+    }
+
+    // Two label/value results side by side (inspection checklist).
+    .o_safex_pair {
+        display: inline-block;
+        width: 48%;
+        vertical-align: top;
+        margin-bottom: 6px;
+    }
+
+    .o_safex_damage {
+        color: #B42318;
+        font-weight: bold;
+    }
+
+    // A section heading stays on the page of its table (short sections).
+    .o_safex_keep {
+        page-break-inside: avoid;
+    }
+
+    // Bordered box (acceptance, sign-off).
+    .o_safex_box {
+        border: 1px solid $o-safex-border;
+        padding: 9px 12px;
+        page-break-inside: avoid;
+    }
+
+    .o_safex_pass {
+        display: inline-block;
+        border: 1px solid #000000;
+        padding: 1px 5px;
+        font-weight: bold;
+        white-space: nowrap;
+    }
+
+    // Standard closing statement of every RMA document.
+    .o_safex_generated_note {
+        margin-top: 26px;
+        border: 1px solid $o-safex-border;
+        padding: 8px 12px;
+        text-align: center;
+        font-size: 11px;
+        font-style: italic;
+        color: $o-safex-text;
+        page-break-inside: avoid;
     }
 }

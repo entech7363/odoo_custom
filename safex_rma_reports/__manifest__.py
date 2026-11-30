@@ -1,6 +1,6 @@
 {
     'name': 'SafeX RMA Reports & Communication',
-    'version': '18.0.1.4.2',
+    'version': '18.0.1.5.1',
     'category': 'Services/SafeX RMA',
     'summary': 'RMA reference slip, sectioned repair quotation, packing list and RMA emails',
     'description': """
@@ -30,6 +30,7 @@ SafeX RMA Reports & Communication (DES00106)
     'data': [
         'reports/safex_paperformats.xml',
         'reports/safex_report_actions.xml',
+        'reports/report_safex_common.xml',
         'reports/report_rma_reference.xml',
         'reports/report_repair_quotation.xml',
         'reports/report_outbound_packing_list.xml',
