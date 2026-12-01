@@ -1,6 +1,8 @@
 import hashlib
 import json
 
+from markupsafe import Markup, escape
+
 from odoo import models, fields, api, _
 from odoo.exceptions import ValidationError, UserError
 from odoo.tools import float_compare
@@ -35,6 +37,13 @@ class PurchaseOrder(models.Model):
         help="0 for the original approval. Incremented each time the order was "
              "edited after approval and sent back through the chain.",
     )
+
+    approval_scope_snapshot = fields.Text(
+        copy=False, readonly=True,
+        help="Readable copy of the approved lines, used to describe what an edit changed.")
+    approval_message_id = fields.Many2one(
+        'mail.message', copy=False, readonly=True,
+        help="Chatter message of the current approval round; later edits in the round are added to it.")
 
     @api.depends('state', 'user_id')
     def _compute_show_approve_button(self):
@@ -96,6 +105,67 @@ class PurchaseOrder(models.Model):
         payload = json.dumps(self._approval_scope_values(), sort_keys=True, default=str)
         return hashlib.sha256(payload.encode('utf-8')).hexdigest()
 
+    def _approval_scope_snapshot(self):
+        self.ensure_one()
+        lines = {}
+        for line in self.order_line.filtered(lambda l: not l.display_type):
+            lines[str(line.id)] = {
+                'product': line.product_id.display_name or line.name or '',
+                'qty': line.product_qty or 0.0,
+                'uom': line.product_uom.name or '',
+                'price': line.price_unit or 0.0,
+                'discount': line.discount or 0.0,
+                'taxes': ', '.join(sorted(line.taxes_id.mapped('name'))),
+            }
+        return json.dumps({'currency': self.currency_id.name, 'lines': lines})
+
+    def _approval_change_summary(self, old_snapshot):
+        """Describe the difference between the stored snapshot and the order as it is now."""
+        self.ensure_one()
+        if not old_snapshot:
+            return [_("Order lines changed")]
+        old = json.loads(old_snapshot)
+        new = json.loads(self._approval_scope_snapshot())
+        fmt = lambda v: ('%g' % v) if isinstance(v, float) else (v or '-')
+        labels = [('qty', _("Quantity")), ('uom', _("Unit")), ('price', _("Price")),
+                  ('discount', _("Discount %")), ('taxes', _("Taxes")), ('product', _("Product"))]
+        changes = []
+        for key, line in new['lines'].items():
+            before = old['lines'].get(key)
+            if not before:
+                changes.append(_("Added %(product)s: %(qty)s %(uom)s at %(price)s",
+                                 product=line['product'], qty=fmt(line['qty']), uom=line['uom'],
+                                 price=fmt(line['price'])))
+                continue
+            diffs = ["%s %s → %s" % (label, fmt(before.get(k)), fmt(line[k]))
+                     for k, label in labels if before.get(k) != line[k]]
+            if diffs:
+                changes.append("%s: %s" % (line['product'], ", ".join(diffs)))
+        for key, line in old['lines'].items():
+            if key not in new['lines']:
+                changes.append(_("Removed %s", line['product']))
+        if old.get('currency') != new.get('currency'):
+            changes.append(_("Currency %(old)s → %(new)s", old=old.get('currency'), new=new.get('currency')))
+        return changes or [_("Order lines changed")]
+
+    def _approval_change_entry(self, old_snapshot):
+        """One timestamped bullet: '23/11/2026 11:13 - User: what changed'."""
+        stamp = fields.Datetime.context_timestamp(self, fields.Datetime.now()).strftime('%d/%m/%Y %H:%M')
+        changes = self._approval_change_summary(old_snapshot)
+        return Markup("<li>%s – %s: %s</li>") % (
+            stamp, self.env.user.name, Markup("; ").join(escape(c) for c in changes))
+
+    def _append_to_approval_message(self, entry):
+        """Add an edit to the round's chatter message instead of posting a new one."""
+        message = self.approval_message_id.sudo()
+        body = str(message.body or '')
+        pos = body.rfind('</ul>')
+        if pos == -1:
+            return False
+        # The stored body is already sanitized HTML: wrap both halves, or they get escaped.
+        message.write({'body': Markup(body[:pos]) + entry + Markup(body[pos:])})
+        return True
+
     def _stamp_approval_scope(self):
         """Record the current scope as the one that has been approved."""
         for order in self:
@@ -139,6 +209,7 @@ class PurchaseOrder(models.Model):
         """Archive the signatures given so far and send the order back to step one."""
         self.ensure_one()
         new_hash = self._approval_scope_hash()
+        entry = self._approval_change_entry(self.approval_scope_snapshot)
         steps = self.env['approval.steps'].search([
             ('type', '=', 'purchase'),
             ('minimum_amount', '<=', self.amount_total),
@@ -162,12 +233,32 @@ class PurchaseOrder(models.Model):
             'approval_scope_hash': new_hash,
             'approval_revision': revision,
         })
-        self.message_post(body=_(
-            "Order lines were changed after approval. The approval chain has been "
-            "restarted from the first step (round %s); previous signatures have been "
-            "archived. The receipt keeps the previously approved quantities until "
-            "the chain completes.", revision,
+        message = self.message_post(body=Markup("<p>%s</p><p><b>%s</b></p><ul>%s</ul>") % (
+            _("Order lines were changed after approval. The approval chain has been "
+              "restarted from the first step (round %s); previous signatures have been "
+              "archived. The receipt keeps the previously approved quantities until "
+              "the chain completes.", revision),
+            _("Changes:"), entry,
         ))
+        self.with_context(skip_po_reapproval=True).approval_message_id = message
+
+    def _update_pending_approval(self):
+        """Edit of an order still waiting for its first signature in this round.
+
+        Nobody has signed the current version yet, so restarting the chain would only
+        add another round and another chatter message. Record the new scope and add
+        the edit, timestamped, to the round's message.
+        """
+        self.ensure_one()
+        entry = self._approval_change_entry(self.approval_scope_snapshot)
+        self.with_context(skip_po_reapproval=True).write({'approval_scope_hash': self._approval_scope_hash()})
+        if self.approval_message_id and self._append_to_approval_message(entry):
+            return
+        message = self.message_post(body=Markup("<p>%s</p><p><b>%s</b></p><ul>%s</ul>") % (
+            _("Order lines were changed while the order is waiting for approval."),
+            _("Changes:"), entry,
+        ))
+        self.with_context(skip_po_reapproval=True).approval_message_id = message
 
     def _ensure_approval_baseline(self):
         """Bring an order under the re-approval rule however it got confirmed.
@@ -200,7 +291,12 @@ class PurchaseOrder(models.Model):
                 continue
             if order._approval_scope_hash() == order.approval_scope_hash:
                 continue
-            order._restart_approval()
+            signed = order.approval_history_ids.filtered(
+                lambda h: h.revision == order.approval_revision)
+            if order.state == 'to_approve' and not signed:
+                order._update_pending_approval()
+            else:
+                order._restart_approval()
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -216,6 +312,11 @@ class PurchaseOrder(models.Model):
             # to be applied is measured against what the approvers actually saw.
             self._ensure_approval_baseline()
         res = super().write(vals)
+        if 'approval_scope_hash' in vals and 'approval_scope_snapshot' not in vals:
+            # Every approved fingerprint gets a readable copy, so the next edit can be described.
+            for order in self:
+                order.with_context(skip_po_reapproval=True).write(
+                    {'approval_scope_snapshot': order._approval_scope_snapshot()})
         if not self.env.context.get('skip_po_reapproval'):
             # After the edit: catches an order that has just arrived in the flow.
             self._ensure_approval_baseline()
@@ -228,6 +329,9 @@ class PurchaseOrder(models.Model):
 
     def button_confirm(self):
         self._check_approval_step_sequence()
+        # A (re)confirmation starts a new approval cycle: later edits must not be added
+        # to the chatter message of a cycle that ended with a cancel / reset to draft.
+        self.with_context(skip_po_reapproval=True).write({'approval_message_id': False})
         for order in self:
             steps = self.env['approval.steps'].search([
                 ('type', '=', 'purchase'),

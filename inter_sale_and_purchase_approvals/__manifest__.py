@@ -1,6 +1,6 @@
 {
     'name': "Intergulf Sale and Purchase Approvals",
-    'version': '1.10',
+    'version': '1.11',
     'author': 'AGM Global Services',
     'depends': ['base', 'sale_management', 'sale', 'purchase'],
     'data': [

@@ -179,23 +179,23 @@
                 <h2>
                     <t t-if="o.state in ['draft', 'sent']">
                         Request for Quotation #
-                        <span t-field="o.name"/>
+                        <span t-esc="o.revision_display_name"/>
                     </t>
                     <t t-elif="o.state in ['to_approve', 'to approve']">
                         Draft Purchase Order #
-                        <span t-field="o.name"/>
+                        <span t-esc="o.revision_display_name"/>
                     </t>
                     <t t-elif="o.state in ['purchase', 'done']">
                         Purchase Order #
-                        <span t-field="o.name"/>
+                        <span t-esc="o.revision_display_name"/>
                     </t>
                     <t t-elif="o.state == 'cancel'">
                         Cancelled Purchase Order #
-                        <span t-field="o.name"/>
+                        <span t-esc="o.revision_display_name"/>
                     </t>
                     <t t-else="">
                         Draft Purchase Order #
-                        <span t-field="o.name"/>
+                        <span t-esc="o.revision_display_name"/>
                     </t>
                 </h2>
             </div>
