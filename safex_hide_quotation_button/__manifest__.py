@@ -1,21 +1,22 @@
 {
-    'name': 'Hide Quotation Email Button',
-    'version': '18.0.1.0.0',
-    'category': 'Sales/Sales',
-    'summary': 'Setting to remove the View/Accept & Sign/Pay Quotation button from quotation emails',
+    'name': 'Hide Email Access Button',
+    'version': '18.0.2.0.0',
+    'category': 'Productivity/Discuss',
+    'summary': 'Setting to remove the "View ..." access button from all emails',
     'description': """
-Hide Quotation Email Button
-============================
-Adds a single checkbox in Settings -> Sales ("Hide Quotation Email Button"). When enabled, the
-View Quotation / Accept & Sign Quotation / Accept & Pay Quotation button is removed from every
-quotation and sales order email, for every company. Used when the database's own portal URL
-(e.g. after a domain change) should not be exposed to customers of a company that isn't meant
-to see it.
+Hide Email Access Button
+========================
+Adds one checkbox in Settings -> General Settings -> Emails ("Hide Email Access Button"). When
+enabled, the "View ..." access button (View Quotation / Accept & Sign, View Invoice, View Purchase
+Order, View RMA, View Task, ...) is removed from every email, for every company and every
+recipient. The heading (document number) and the company footer stay as they are, and the portal
+itself stays available: customers, vendors and dealers with a login can still open their documents
+from the portal.
     """,
     'author': 'SafeX Instruments',
     'license': 'OEEL-1',
     'depends': [
-        'sale',
+        'mail',
     ],
     'data': [
         'views/res_config_settings_views.xml',
