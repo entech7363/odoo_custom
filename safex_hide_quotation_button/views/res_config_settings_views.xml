@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <record id="res_config_settings_view_form_inherit_hide_quotation_button" model="ir.ui.view">
-        <field name="name">res.config.settings.view.form.inherit.hide.quotation.button</field>
+    <record id="res_config_settings_view_form_inherit_hide_email_button" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.inherit.hide.email.button</field>
         <field name="model">res.config.settings</field>
-        <field name="inherit_id" ref="sale.res_config_settings_view_form"/>
+        <field name="inherit_id" ref="mail.res_config_settings_view_form"/>
         <field name="arch" type="xml">
-            <xpath expr="//block[@name='quotation_order_setting_container']" position="inside">
-                <setting id="hide_quotation_email_button_setting"
-                         string="Hide Quotation Email Button"
-                         help="Removes the View/Accept &amp; Sign/Accept &amp; Pay Quotation button from quotation and order emails, for every company">
-                    <field name="hide_quotation_email_button"/>
+            <xpath expr="//block[@id='emails']" position="inside">
+                <setting id="hide_email_access_button_setting"
+                         string="Hide Email Access Button"
+                         help="Removes the &quot;View ...&quot; button (quotation, invoice, purchase order, RMA, ...) from all emails, for every company. Headings stay; the portal stays available to users with a login.">
+                    <field name="hide_email_access_button"/>
                 </setting>
             </xpath>
         </field>
