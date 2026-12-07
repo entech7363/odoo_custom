@@ -1,0 +1,319 @@
+// CR-02 public verification page (/safex/verify): one full-height screen. Phones and tablets: the verify card
+// only. Laptops and TVs (960px and wider): the card on the left, "how to find the numbers" on the right.
+// Scoped to body.sfx-verify: nothing here reaches the portal or the backend.
+// Theme: SafeX yellow #FEC007, black text, white. To restyle, change the variables below.
+.sfx-verify {
+    color-scheme: light;
+    --sfx-bg: #ffffff;
+    --sfx-ink: #000000;
+    --sfx-soft: #333333;
+    --sfx-mute: #6b6b6b;
+    --sfx-card: #ffffff;
+    --sfx-line: #e3e3e3;
+    --sfx-y: #fec007;
+    --sfx-y-dark: #e0a800;
+    --sfx-tint: #fff8e1;
+    --sfx-ok: #13804b;
+    --sfx-okbg: #ebf8f1;
+    --sfx-red: #b42318;
+    --sfx-redbg: #fdf0ee;
+    --sfx-amb: #8a5a00;
+    --sfx-ambbg: #fff4dc;
+
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--sfx-bg);
+    color: var(--sfx-ink);
+    font: 16px/1.55 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+
+    *, *::before, *::after { box-sizing: border-box; min-width: 0; }
+    a { color: var(--sfx-ink); font-weight: 600; text-decoration-color: var(--sfx-y); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+
+    // one screen: website button, then the card (and the help panel on wide screens)
+    .sfx-screen {
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 20px;
+        padding: 20px 16px 24px;
+    }
+    .sfx-top { width: 100%; max-width: 1000px; display: flex; justify-content: flex-start; }
+    .sfx-home {
+        display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px;
+        border: 1px solid var(--sfx-line); background: #fff; color: var(--sfx-ink);
+        font-size: 14px; font-weight: 700; text-decoration: none;
+        transition: transform .15s, box-shadow .15s, background-color .15s, border-color .15s;
+        svg { width: 18px; height: 18px; flex: none; }
+    }
+    .sfx-home:hover { background: var(--sfx-y); border-color: var(--sfx-y); transform: translateY(-2px); box-shadow: 0 8px 18px rgba(0, 0, 0, .12); }
+    .sfx-home:focus-visible { outline: 3px solid rgba(0, 0, 0, .6); outline-offset: 2px; }
+
+    .sfx-grid { width: 100%; display: flex; justify-content: center; }
+    .sfx-col { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 16px; }
+    .sfx-help { display: none; }
+
+    .sfx-card {
+        position: relative;
+        width: 100%;
+        background: var(--sfx-card);
+        border: 1px solid var(--sfx-line);
+        border-radius: 24px;
+        padding: clamp(24px, 6vw, 40px);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, .14), 0 4px 14px rgba(0, 0, 0, .08);
+    }
+    .sfx-verify-card { text-align: center; }
+    .sfx-state { display: none; }
+    #sfx_s_form { display: block; }
+    // round icon: phone + magnifier (form), animated while checking, check / cross / clock on results
+    .sfx-orb {
+        position: relative; width: 116px; height: 116px; margin: 0 auto 18px; border-radius: 50%;
+        display: grid; place-items: center; color: var(--sfx-ink);
+        background: var(--sfx-tint);
+        border: 1px solid var(--sfx-line);
+    }
+    .sfx-orb-phone { width: 56px; height: 56px; }
+    .sfx-orb-glass {
+        position: absolute; right: 8px; bottom: 8px; width: 42px; height: 42px; border-radius: 50%;
+        display: grid; place-items: center; color: var(--sfx-ink);
+        background: var(--sfx-y);
+        box-shadow: 0 0 0 3px #fff;
+        svg { width: 22px; height: 22px; }
+    }
+    .sfx-orb-scan {
+        width: 132px; height: 132px; margin-top: 6px;
+        .sfx-orb-phone { width: 62px; height: 62px; }
+        .sfx-orb-ring {
+            position: absolute; inset: -7px; border-radius: 50%;
+            background: conic-gradient(from 0deg, transparent 0 55%, var(--sfx-y) 80%, var(--sfx-y-dark));
+            -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+            mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+            animation: sfx-spin 1.1s linear infinite;
+        }
+        .sfx-orb-line {
+            position: absolute; left: 50%; top: 28%; width: 38px; height: 2px; margin-left: -19px; border-radius: 2px;
+            background: var(--sfx-y-dark);
+            animation: sfx-scanline 1.4s ease-in-out infinite;
+        }
+        .sfx-orb-glass { right: 6px; bottom: 6px; animation: sfx-search 1.8s ease-in-out infinite; }
+    }
+    .sfx-orb-ok { color: var(--sfx-ink); .sfx-orb-glass { background: var(--sfx-ok); color: #fff; } }
+    .sfx-orb-no { color: var(--sfx-ink); .sfx-orb-glass { background: var(--sfx-red); color: #fff; } }
+    .sfx-orb-wait { color: var(--sfx-ink); .sfx-orb-glass { background: var(--sfx-ink); color: var(--sfx-y); } }
+    @keyframes sfx-spin { to { transform: rotate(360deg); } }
+    @keyframes sfx-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+    @keyframes sfx-scanline { 0%, 100% { transform: translateY(0); opacity: .9; } 50% { transform: translateY(50px); opacity: .5; } }
+    @keyframes sfx-search {
+        0%, 100% { transform: translate(0, 0); }
+        25% { transform: translate(-30px, -6px); }
+        50% { transform: translate(-36px, -40px); }
+        75% { transform: translate(-6px, -34px); }
+    }
+    h1 { font-size: clamp(28px, 7vw, 38px); line-height: 1.1; font-weight: 800; letter-spacing: -.03em; margin: 0 0 10px; text-wrap: balance; }
+    .sfx-intro { font-size: 15px; color: var(--sfx-soft); margin: 0 auto 22px; max-width: 40ch; }
+
+    form { display: grid; gap: 12px; text-align: left; }
+    label { font-size: 13px; font-weight: 600; color: var(--sfx-soft); margin-bottom: -6px; }
+    .sfx-field { position: relative; }
+    .sfx-field-ic { position: absolute; left: 15px; top: 50%; width: 20px; height: 20px; margin-top: -10px; color: var(--sfx-mute); pointer-events: none; transition: color .15s; }
+    .sfx-field:focus-within .sfx-field-ic { color: var(--sfx-ink); }
+    input {
+        width: 100%; font: inherit; font-weight: 500; font-size: 16px; line-height: 1.2; letter-spacing: .04em;
+        color: var(--sfx-ink); background: #fff; border: 1px solid var(--sfx-line); border-radius: 12px; padding: 15px 18px 15px 46px;
+        outline: none; transition: border-color .15s, box-shadow .15s;
+    }
+    input::placeholder { color: var(--sfx-mute); letter-spacing: .01em; }
+    input:focus { border-color: var(--sfx-y-dark); box-shadow: 0 0 0 4px rgba(254, 192, 7, .3); }
+    input[aria-invalid="true"] { border-color: var(--sfx-red); }
+    .sfx-err { font-size: 13px; color: var(--sfx-red); min-height: 1em; margin: -4px 0 0; }
+
+    .sfx-go, .sfx-ghost { width: 100%; cursor: pointer; border-radius: 12px; text-transform: uppercase; font-family: inherit; transition: transform .12s, box-shadow .12s, border-color .12s; }
+    .sfx-go {
+        display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+        svg { width: 18px; height: 18px; flex: none; }
+        margin-top: 4px; border: 0; padding: 16px 24px; min-height: 52px;
+        font-weight: 800; font-size: 13px; line-height: 1; letter-spacing: .1em; color: var(--sfx-ink);
+        background: var(--sfx-y);
+    }
+    .sfx-go svg { transition: transform .2s; }
+    .sfx-go:hover:not(:disabled) {
+        transform: translateY(-3px);
+        box-shadow: 0 14px 26px rgba(254, 192, 7, .55), 0 4px 10px rgba(0, 0, 0, .14);
+        svg { transform: scale(1.15) rotate(-8deg); }
+    }
+    .sfx-go:active:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 12px rgba(254, 192, 7, .5), 0 2px 5px rgba(0, 0, 0, .12); }
+    .sfx-go:disabled { opacity: .6; cursor: progress; transform: none; box-shadow: none; }
+    .sfx-ghost { border: 1px solid var(--sfx-line); background: #fff; color: var(--sfx-ink); padding: 15px 20px; min-height: 48px; font-weight: 700; font-size: 13px; line-height: 1; letter-spacing: .06em; }
+    .sfx-ghost:hover { border-color: var(--sfx-y); background: var(--sfx-tint); transform: translateY(-2px); box-shadow: 0 8px 18px rgba(0, 0, 0, .10); }
+    .sfx-go:focus-visible, .sfx-ghost:focus-visible { outline: 3px solid rgba(0, 0, 0, .6); outline-offset: 2px; }
+    .sfx-fine {
+        display: flex; align-items: center; justify-content: center; gap: 6px; text-align: left;
+        font-size: 12.5px; color: var(--sfx-mute); margin: 14px 0 0;
+        svg { width: 14px; height: 14px; flex: none; }
+    }
+
+    // checking + results
+    .sfx-checking, .sfx-result { text-align: center; }
+    .sfx-facts, .sfx-helpbox, .sfx-steps { text-align: left; }
+    .sfx-checking h2, .sfx-result h2 { font-size: clamp(20px, 4.6vw, 24px); letter-spacing: -.02em; line-height: 1.2; margin: 14px 0 6px; }
+    .sfx-checking p, .sfx-result > p { color: var(--sfx-soft); margin: 0 0 16px; font-size: 15px; }
+    .sfx-steps { list-style: none; padding: 0; margin: 18px 0 0; display: grid; gap: 12px; }
+    .sfx-steps li { display: flex; gap: 12px; align-items: center; font-size: 15px; color: var(--sfx-mute); transition: color .2s; }
+    .sfx-steps li.on { color: var(--sfx-ink); }
+    .sfx-dot {
+        flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--sfx-line);
+        display: grid; place-items: center; color: var(--sfx-mute); background: #fff; transition: all .25s;
+        svg { width: 15px; height: 15px; }
+    }
+    .sfx-steps li.on .sfx-dot { border-color: var(--sfx-y); background: var(--sfx-y); color: var(--sfx-ink); }
+    .sfx-bar { height: 6px; border-radius: 6px; background: #f1f1f1; overflow: hidden; margin-top: 18px; }
+    .sfx-bar i { display: block; height: 100%; width: 0; background: var(--sfx-y); transition: width .5s; }
+
+    .sfx-badge { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 700; }
+    .sfx-b-ok { background: var(--sfx-okbg); color: var(--sfx-ok); }
+    .sfx-b-no { background: var(--sfx-redbg); color: var(--sfx-red); }
+    .sfx-b-wait { background: var(--sfx-ambbg); color: var(--sfx-amb); }
+    .sfx-checking .sfx-b-ok { background: var(--sfx-tint); color: var(--sfx-ink); }
+    .sfx-facts { display: grid; gap: 10px; margin: 0 0 18px; }
+    .sfx-fact, .sfx-helpbox { border: 1px solid var(--sfx-line); background: #fafafa; border-radius: 12px; padding: 12px 16px; }
+    .sfx-fact { display: flex; flex-direction: column; gap: 2px; }
+    .sfx-fact span, .sfx-helpbox > span { color: var(--sfx-mute); font-size: 13px; }
+    .sfx-fact b { font-weight: 600; overflow-wrap: anywhere; }
+    .sfx-helpbox { margin: 0 0 18px; font-size: 14.5px; overflow-wrap: anywhere; }
+    .sfx-helpbox p { margin: 4px 0 0; }
+    .sfx-acts { display: grid; gap: 10px; }
+    .sfx-dealer-link { font-size: 14px; color: var(--sfx-soft); margin: 0; text-align: center; }
+
+    // right side (laptops and TVs): where to find the numbers
+    .sfx-help {
+        background: var(--sfx-tint); border: 1px solid #f6e3a6; border-radius: 24px; padding: 32px;
+        h2 { font-size: 22px; line-height: 1.2; letter-spacing: -.02em; margin: 0 0 18px; }
+    }
+    .sfx-how { list-style: none; padding: 0; margin: 0 0 20px; display: grid; gap: 16px; }
+    .sfx-how li { display: flex; gap: 14px; align-items: flex-start; }
+    .sfx-how-ic {
+        flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+        background: var(--sfx-y); color: var(--sfx-ink);
+        svg { width: 22px; height: 22px; }
+    }
+    .sfx-how h3 { font-size: 16px; margin: 2px 0 2px; }
+    .sfx-how p { font-size: 14.5px; line-height: 1.5; color: var(--sfx-soft); margin: 0; }
+    .sfx-help code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; background: #fff; border: 1px solid #f0d98a; border-radius: 6px; padding: 1px 5px; }
+    .sfx-label { margin: 0; svg { display: block; width: 100%; height: auto; font-family: inherit; } }
+    .sfx-label figcaption { font-size: 13px; color: var(--sfx-mute); margin-top: 8px; }
+
+    @media (min-width: 960px) {
+        .sfx-grid { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 460px); justify-content: center; align-items: start; gap: 40px; }
+        .sfx-top { max-width: 980px; }
+        .sfx-help { display: block; }
+        h1 { font-size: 40px; }
+    }
+    @media (min-width: 1600px) and (min-height: 900px) {
+        .sfx-screen { padding-top: 32px; gap: 32px; }
+        .sfx-top { max-width: 1120px; }
+        .sfx-grid { grid-template-columns: minmax(0, 540px) minmax(0, 520px); gap: 60px; }
+        .sfx-col { max-width: 540px; }
+        .sfx-card { padding: 48px; }
+        .sfx-help { padding: 40px; h2 { font-size: 26px; } }
+        h1 { font-size: 46px; }
+        .sfx-intro { font-size: 16.5px; }
+        .sfx-how h3 { font-size: 17px; }
+        .sfx-how p { font-size: 15.5px; }
+    }
+
+    @media (max-width: 480px) {
+        .sfx-screen { padding-top: 14px; gap: 14px; }
+        .sfx-card { border-radius: 20px; }
+        .sfx-home { padding: 8px 14px; font-size: 13.5px; }
+        .sfx-orb { width: 96px; height: 96px; }
+        .sfx-orb-phone { width: 46px; height: 46px; }
+        .sfx-orb-glass { width: 36px; height: 36px; right: 5px; bottom: 5px; svg { width: 19px; height: 19px; } }
+        .sfx-orb-scan { width: 112px; height: 112px; .sfx-orb-phone { width: 54px; height: 54px; } }
+    }
+    // result screens: smaller icon, tighter facts (genuine has three facts and a long product name)
+    .sfx-result .sfx-orb { width: 84px; height: 84px; margin-bottom: 12px;
+        .sfx-orb-phone { width: 40px; height: 40px; }
+        .sfx-orb-glass { width: 32px; height: 32px; right: 3px; bottom: 3px; svg { width: 17px; height: 17px; } }
+    }
+    .sfx-result h2 { margin-top: 10px; }
+    .sfx-result > p { margin-bottom: 14px; }
+    .sfx-facts { gap: 8px; margin-bottom: 14px; }
+    .sfx-fact { padding: 9px 14px; }
+
+    // short screens (small phones, 720-768px laptops): everything tighter so one screen holds the card
+    @media (max-height: 820px) {
+        .sfx-screen { gap: 12px; padding-block: 12px 14px; }
+        .sfx-home { padding-block: 7px; }
+        .sfx-card { padding: 22px 28px; }
+        .sfx-help { padding: 24px 28px; h2 { font-size: 20px; margin-bottom: 14px; } }
+        .sfx-how { gap: 12px; margin-bottom: 14px; }
+        .sfx-orb { width: 88px; height: 88px; margin-bottom: 10px; }
+        .sfx-orb-phone { width: 42px; height: 42px; }
+        .sfx-orb-glass { width: 34px; height: 34px; right: 3px; bottom: 3px; svg { width: 18px; height: 18px; } }
+        .sfx-orb-scan { width: 104px; height: 104px; .sfx-orb-phone { width: 50px; height: 50px; } }
+        h1 { font-size: 30px; margin-bottom: 6px; }
+        .sfx-intro { font-size: 14px; margin-bottom: 14px; }
+        form { gap: 10px; }
+        input { padding-block: 13px; }
+        .sfx-go { min-height: 48px; padding-block: 14px; }
+        .sfx-ghost { min-height: 46px; padding-block: 13px; }
+        .sfx-fine { margin-top: 10px; }
+        .sfx-steps { margin-top: 12px; gap: 9px; }
+        .sfx-checking h2, .sfx-result h2 { font-size: 20px; margin: 8px 0 4px; }
+        .sfx-checking p, .sfx-result > p { font-size: 14px; margin-bottom: 12px; }
+        .sfx-result .sfx-orb { width: 68px; height: 68px; margin-bottom: 8px; .sfx-orb-phone { width: 32px; height: 32px; } .sfx-orb-glass { width: 28px; height: 28px; svg { width: 15px; height: 15px; } } }
+        .sfx-fact { padding: 7px 12px; }
+        .sfx-fact b { font-size: 15px; line-height: 1.35; }
+        .sfx-helpbox { padding: 9px 12px; margin-bottom: 12px; }
+        .sfx-dealer-link { font-size: 13px; }
+    }
+    @media (max-height: 680px) {
+        .sfx-screen { gap: 8px; padding-block: 8px 10px; }
+        .sfx-home { padding: 6px 12px; font-size: 13px; }
+        .sfx-card { padding: 18px 20px; border-radius: 18px; }
+        .sfx-orb { width: 76px; height: 76px; margin-bottom: 8px; }
+        .sfx-orb-phone { width: 36px; height: 36px; }
+        .sfx-orb-glass { width: 26px; height: 26px; svg { width: 14px; height: 14px; } }
+        .sfx-orb-scan { width: 80px; height: 80px; .sfx-orb-phone { width: 38px; height: 38px; } }
+        h1 { font-size: 28px; }
+        .sfx-intro { font-size: 13.5px; line-height: 1.45; margin-bottom: 10px; }
+        label { font-size: 12.5px; }
+        input { padding-block: 11px; }
+        .sfx-go { min-height: 46px; padding-block: 12px; }
+        .sfx-ghost { min-height: 44px; padding-block: 12px; }
+        .sfx-steps li { font-size: 14px; }
+        .sfx-dot { width: 26px; height: 26px; }
+        .sfx-result .sfx-orb { display: none; }
+        .sfx-result h2 { margin-top: 8px; }
+        .sfx-result > p { font-size: 13.5px; line-height: 1.45; margin-bottom: 10px; }
+        .sfx-fact span { font-size: 12px; }
+        .sfx-fact b { font-size: 14px; }
+        .sfx-facts { gap: 6px; margin-bottom: 10px; }
+    }
+    @media (max-height: 600px) {
+        .sfx-fine, .sfx-result > p { display: none; }
+        .sfx-intro { margin-bottom: 8px; }
+    }
+    @media (max-width: 480px) and (max-height: 820px) {
+        h1 { font-size: 27px; }
+    }
+    @media (max-width: 480px) and (max-height: 600px) {
+        .sfx-orb { width: 60px; height: 60px; margin-bottom: 6px; }
+        .sfx-orb-phone { width: 28px; height: 28px; }
+        .sfx-orb-glass { width: 24px; height: 24px; svg { width: 13px; height: 13px; } }
+        h1 { font-size: 24px; margin-bottom: 4px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        // keep the loading indicator (essential), only calmer: slow ring, pulsing magnifier, no movement
+        // (the button lift stays: it only moves 3px, on hover)
+        *:not(.sfx-go):not(.sfx-ghost):not(.sfx-home), *::before, *::after { transition: none !important; }
+        .sfx-orb-scan .sfx-orb-ring { animation-duration: 2.4s; }
+        .sfx-orb-scan .sfx-orb-line { animation: none; opacity: .6; transform: translateY(20px); }
+        .sfx-orb-scan .sfx-orb-glass { animation: sfx-pulse 1.6s ease-in-out infinite; }
+    }
+}

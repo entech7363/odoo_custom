@@ -7,26 +7,25 @@ RESULTS = [
     ('verified', "Verified"),
     ('not_found', "Not Found"),
     ('bad_request', "Bad Request"),
+    ('rate_limited', "Too Many Attempts"),
+    ('captcha', "Captcha Failed"),
+    # results of the former API key endpoint (removed in 18.0.2.0.0), kept for older history lines
     ('unauthorized', "Wrong / Missing Key"),
     ('forbidden_ip', "IP Not Allowed"),
-    ('rate_limited', "Rate Limited"),
 ]
 
 
 class SafexVerifyApiLog(models.Model):
-    """One call of the public device verification API. Also used to count the calls for the rate
-    limits (stored in the database: shared by all the Odoo workers)."""
+    """One check made on the public verification page (/safex/verify): the call history. Also used to
+    count the recent checks of a visitor for the attempt limit (stored in the database: shared by all
+    the Odoo workers). The IMEI is never stored."""
     _name = 'safex.verify.api.log'
-    _description = "SafeX Verification API Call"
+    _description = "SafeX Device Verification Check"
     _order = 'id desc'
     _log_access = False
 
     create_date = fields.Datetime(string="Date", default=fields.Datetime.now, readonly=True, index=True)
-    key_id = fields.Many2one('safex.verify.api.key', string="API Key", readonly=True, index=True, ondelete='cascade')
-    remote_ip = fields.Char(string="Server IP", readonly=True, index=True,
-                            help="IP address the call came from (the website's server).")
-    client_ip = fields.Char(string="Visitor IP", readonly=True, index=True,
-                            help="IP address of the visitor, as sent by the website.")
+    remote_ip = fields.Char(string="Visitor IP", readonly=True, index=True)
     serial_no = fields.Char(string="Serial Number", readonly=True)
     result = fields.Selection(RESULTS, readonly=True, index=True)
 

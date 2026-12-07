@@ -1,72 +1,47 @@
-# SafeX Public Device Verification API (CR-02, option 2)
+# SafeX Public Device Verification (CR-02)
 
-The SafeX website's **server** sends a Serial Number + IMEI to Odoo; Odoo answers whether it is a
-genuine SafeX device sold through a channel distributor. Only the product and the distributor are
-returned.
-
-```
-Visitor's browser --(form + captcha)--> SafeX website server --(HTTPS + API key)--> Odoo
-                  <---- result page ---                      <------- JSON --------
-```
-
-## Setup in Odoo
-
-1. Install `safex_verify_api`.
-2. Repair → Configuration → Website Verification API → API Keys → New.
-3. Name it (e.g. "SafeX Instruments website"), optionally set the website server's IP(s), save.
-4. Click **Generate Key**, copy the key (shown once) and hand it over through a secure channel.
-5. To revoke: archive the key. To rotate: **Regenerate Key** (the old key stops working at once).
-
-## API for the website developer
+A public page where anyone can check that a SafeX device is genuine. The SafeX website's
+"Verify your device" button links to it:
 
 ```
-POST https://<odoo-domain>/api/safex/v1/verify
-Content-Type: application/json
-X-SafeX-Api-Key: <key>
-
-{"serial_no": "SX123456", "imei": "356789012345678", "client_ip": "198.51.100.23"}
+https://<odoo-domain>/safex/verify
 ```
 
-| Field | Required | Notes |
-|---|---|---|
-| `serial_no` | yes | Product serial number, max 64 characters (spaces and case are ignored) |
-| `imei` | yes | IMEI 1 or IMEI 2 of the same device, max 64 characters |
-| `client_ip` | recommended | The **visitor's** IP address, for the per-visitor rate limit |
+The visitor enters the Serial Number and IMEI 1 or IMEI 2. Odoo answers on the same page:
 
-### Responses
+- **Genuine**: product and authorised distributor (nothing else is ever shown).
+- **Not verified**: no SafeX device matches, with the help / contact text.
+- **Please wait / Unavailable**: too many attempts, captcha failed, or the page is switched off.
+  A technical error never shows "not genuine".
 
-| Status | Body | Meaning |
-|---|---|---|
-| 200 | `{"verified": true, "product": "...", "distributor": "..."}` | Genuine SafeX device |
-| 200 | `{"verified": false, "message": "..."}` | No SafeX device matches |
-| 400 | `{"error": "bad_request", "message": "..."}` | Missing / too long fields, body not JSON |
-| 401 | `{"error": "unauthorized", ...}` | Missing or wrong API key |
-| 403 | `{"error": "forbidden", ...}` | Server IP not in the key's allowed IPs |
-| 429 | `{"error": "rate_limited", "retry_after": 60}` + `Retry-After` header | Too many calls |
+The page has its own template, style and script (bundle `safex_verify_api.assets_public_verify`):
+the dealer portal is not affected. Restyle in `static/src/scss/public_verify.scss` (colour variables
+at the top). Laptops and TVs show a second column on how to find the Serial Number and IMEI.
 
-### Rules
+## Setup
 
-- Call the API **from the website's server only**. The key must never appear in browser JavaScript
-  or page source.
-- Put a captcha (reCAPTCHA / hCaptcha) on the website form and check it server-side before calling.
-- Use a timeout of about 10 seconds. On a timeout or 5xx, show "Verification unavailable", never
-  "not genuine".
-- Creating an RMA still requires the dealer portal login: `https://<odoo-domain>/my/rma/new`.
+Inventory > Settings > SafeX Public Device Verification (also Repair > Configuration > Device
+Verification > Public Page Settings):
 
-### Test
+- **Enable Public Verification Page** (off by default).
+- **Checks per Minute**: per visitor IP, default 10, counted in the database (all workers).
+- **Require Captcha**: Google reCAPTCHA v3, only once the `google_recaptcha` module and its keys are set.
+- **Help / Contact Text**: shown on "Not verified" (empty: company email and phone).
 
-```bash
-curl -i -X POST https://<odoo-domain>/api/safex/v1/verify \
-  -H "Content-Type: application/json" \
-  -H "X-SafeX-Api-Key: <key>" \
-  -d '{"serial_no": "SX123456", "imei": "356789012345678"}'
-```
+## Call history
 
-## Rate limits (stored in the database, shared by all Odoo workers)
+Repair > Configuration > Device Verification > Call History: date, serial number, result and visitor
+IP of every check. The IMEI is never stored. History older than 90 days is deleted automatically.
 
-- Per key: `Calls per Minute (Key)`, default 60.
-- Per visitor IP (`client_ip`): `Calls per Minute (Visitor)`, default 10.
-- Wrong / missing keys: 10 per minute per server IP, then 429.
+## Device rules
 
-Every call is logged (Repair → Configuration → Website Verification API → API Calls). The IMEI is
-never stored. Logs are deleted after 90 days.
+The lookup (`stock.lot._safex_public_verify`) matches the serial with IMEI 1 or IMEI 2 of the same
+serial record, over all SafeX companies, ignoring case and spaces. Only devices sold outside SafeX
+are "Genuine"; devices still with SafeX or only moved between SafeX entities are "Not verified".
+
+Creating an RMA still requires the dealer portal login: the page links dealers to `/my/rma/new`.
+
+## Changes
+
+- 18.0.2.0.0: the API key endpoint (`POST /api/safex/v1/verify`), the API keys and their menu were
+  removed. The page needs no key. Older history lines from the API keep their results.

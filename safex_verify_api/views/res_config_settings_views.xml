@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_safex_public_verify" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.inherit.safex.public.verify</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="stock.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@id='production_lot_info']" position="after">
+                <block title="SafeX Public Device Verification" id="safex_public_verify" groups="base.group_system">
+                    <setting id="safex_public_verify_enabled_setting" string="Enable Public Verification Page"
+                             help="Public page /safex/verify (no login): visitors enter the Serial Number and IMEI and see the product and distributor. Link it from the website's &quot;Verify your device&quot; button.">
+                        <field name="safex_public_verify_enabled"/>
+                        <div class="content-group mt-2" invisible="not safex_public_verify_enabled">
+                            <a href="/safex/verify" target="_blank"><i class="oi oi-arrow-right"/> Open the page</a>
+                        </div>
+                    </setting>
+                    <setting id="safex_public_verify_limit_setting" string="Checks per Minute (Visitor)"
+                             help="Maximum checks per minute from one visitor IP address. Further checks are refused for a minute.">
+                        <field name="safex_public_verify_rate_limit" class="o_light_label"/>
+                    </setting>
+                    <setting id="safex_public_verify_captcha_setting" string="Require Captcha"
+                             help="Invisible Google reCAPTCHA v3 check on each verification.">
+                        <field name="safex_public_verify_captcha" readonly="not safex_public_verify_captcha_available"/>
+                        <field name="safex_public_verify_captcha_available" invisible="1"/>
+                        <div class="text-muted" invisible="safex_public_verify_captcha_available">
+                            Install the reCAPTCHA module and set its keys (General Settings) first.
+                        </div>
+                    </setting>
+                    <setting id="safex_public_verify_help_setting" string="Help / Contact Text"
+                             help="Shown on the page when a device is not found, and in the support strip. Empty: the company email and phone are shown.">
+                        <field name="safex_verify_help_html" class="w-100" options="{'height': 120}"/>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+</odoo>
