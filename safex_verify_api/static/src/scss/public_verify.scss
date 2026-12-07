@@ -1,5 +1,5 @@
-// CR-02 public verification page (/safex/verify): one full-height screen. Phones and tablets: the verify card
-// only. Laptops and TVs (960px and wider): the card on the left, "how to find the numbers" on the right.
+// CR-02 public verification page (/safex/verify): one full-height screen with the verify card only,
+// centred on every device.
 // Scoped to body.sfx-verify: nothing here reaches the portal or the backend.
 // Theme: SafeX yellow #FEC007, black text, white. To restyle, change the variables below.
 .sfx-verify {
@@ -43,7 +43,7 @@
         gap: 20px;
         padding: 20px 16px 24px;
     }
-    .sfx-top { width: 100%; max-width: 1000px; display: flex; justify-content: flex-start; }
+    .sfx-top { width: 100%; max-width: 480px; display: flex; justify-content: flex-start; }
     .sfx-home {
         display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px;
         border: 1px solid var(--sfx-line); background: #fff; color: var(--sfx-ink);
@@ -56,7 +56,6 @@
 
     .sfx-grid { width: 100%; display: flex; justify-content: center; }
     .sfx-col { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 16px; }
-    .sfx-help { display: none; }
 
     .sfx-card {
         position: relative;
@@ -189,41 +188,15 @@
     .sfx-acts { display: grid; gap: 10px; }
     .sfx-dealer-link { font-size: 14px; color: var(--sfx-soft); margin: 0; text-align: center; }
 
-    // right side (laptops and TVs): where to find the numbers
-    .sfx-help {
-        background: var(--sfx-tint); border: 1px solid #f6e3a6; border-radius: 24px; padding: 32px;
-        h2 { font-size: 22px; line-height: 1.2; letter-spacing: -.02em; margin: 0 0 18px; }
-    }
-    .sfx-how { list-style: none; padding: 0; margin: 0 0 20px; display: grid; gap: 16px; }
-    .sfx-how li { display: flex; gap: 14px; align-items: flex-start; }
-    .sfx-how-ic {
-        flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
-        background: var(--sfx-y); color: var(--sfx-ink);
-        svg { width: 22px; height: 22px; }
-    }
-    .sfx-how h3 { font-size: 16px; margin: 2px 0 2px; }
-    .sfx-how p { font-size: 14.5px; line-height: 1.5; color: var(--sfx-soft); margin: 0; }
-    .sfx-help code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; background: #fff; border: 1px solid #f0d98a; border-radius: 6px; padding: 1px 5px; }
-    .sfx-label { margin: 0; svg { display: block; width: 100%; height: auto; font-family: inherit; } }
-    .sfx-label figcaption { font-size: 13px; color: var(--sfx-mute); margin-top: 8px; }
-
     @media (min-width: 960px) {
-        .sfx-grid { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 460px); justify-content: center; align-items: start; gap: 40px; }
-        .sfx-top { max-width: 980px; }
-        .sfx-help { display: block; }
         h1 { font-size: 40px; }
     }
     @media (min-width: 1600px) and (min-height: 900px) {
         .sfx-screen { padding-top: 32px; gap: 32px; }
-        .sfx-top { max-width: 1120px; }
-        .sfx-grid { grid-template-columns: minmax(0, 540px) minmax(0, 520px); gap: 60px; }
-        .sfx-col { max-width: 540px; }
+        .sfx-top, .sfx-col { max-width: 540px; }
         .sfx-card { padding: 48px; }
-        .sfx-help { padding: 40px; h2 { font-size: 26px; } }
         h1 { font-size: 46px; }
         .sfx-intro { font-size: 16.5px; }
-        .sfx-how h3 { font-size: 17px; }
-        .sfx-how p { font-size: 15.5px; }
     }
 
     @media (max-width: 480px) {
@@ -250,8 +223,6 @@
         .sfx-screen { gap: 12px; padding-block: 12px 14px; }
         .sfx-home { padding-block: 7px; }
         .sfx-card { padding: 22px 28px; }
-        .sfx-help { padding: 24px 28px; h2 { font-size: 20px; margin-bottom: 14px; } }
-        .sfx-how { gap: 12px; margin-bottom: 14px; }
         .sfx-orb { width: 88px; height: 88px; margin-bottom: 10px; }
         .sfx-orb-phone { width: 42px; height: 42px; }
         .sfx-orb-glass { width: 34px; height: 34px; right: 3px; bottom: 3px; svg { width: 18px; height: 18px; } }

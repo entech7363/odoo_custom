@@ -16,7 +16,7 @@ The visitor enters the Serial Number and IMEI 1 or IMEI 2. Odoo answers on the s
 
 The page has its own template, style and script (bundle `safex_verify_api.assets_public_verify`):
 the dealer portal is not affected. Restyle in `static/src/scss/public_verify.scss` (colour variables
-at the top). Laptops and TVs show a second column on how to find the Serial Number and IMEI.
+at the top). One centred card on every device.
 
 ## Setup
 
