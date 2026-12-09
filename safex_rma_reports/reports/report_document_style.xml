@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Document text colour per company (Settings > Configure Document Layout), added to the report
+         stylesheet that web generates for every company (.o_company_<id>_layout: header, body, footer).
+         All the text takes the colour (headings, tables, totals, labels), except white text on a dark
+         background. -->
+    <template id="styles_company_report_text_color" inherit_id="web.styles_company_report">
+        <xpath expr="//t[@t-foreach='company_ids']" position="inside">
+            <t t-if="company.safex_document_text_color">
+                <t t-set="text_color" t-value="company.safex_document_text_color"/>
+                .o_company_<t t-esc='company.id'/>_layout, .o_company_<t t-esc='company.id'/>_layout * {
+                    color: <t t-esc='text_color'/> !important;
+                    --bs-body-color: <t t-esc='text_color'/>;
+                    --bs-emphasis-color: <t t-esc='text_color'/>;
+                    --bs-table-color: <t t-esc='text_color'/>;
+                }
+                // text on a dark background stays white (SafeX RMA table headers)
+                .o_company_<t t-esc='company.id'/>_layout table.o_safex_table th {
+                    color: #FFFFFF !important;
+                }
+            </t>
+        </xpath>
+    </template>
+
+    <!-- Customer invoices: signature and seal of the company above "Authorized Signature" (block of
+         amount_in_words_invoice), the signatory's name below. -->
+    <template id="report_invoice_document_safex_signature" inherit_id="account.report_invoice_document"
+              priority="100">
+        <xpath expr="//div[span/strong[normalize-space()='Authorized Signature:']]/span[contains(., '____')]"
+               position="before">
+            <t t-set="sign_company" t-value="o.company_id.sudo()"/>
+            <div t-if="sign_company.safex_invoice_signature or sign_company.safex_company_seal"
+                 style="height:90px; white-space:nowrap; text-align:right;">
+                <img t-if="sign_company.safex_company_seal" t-att-src="image_data_uri(sign_company.safex_company_seal)"
+                     style="max-height:90px; max-width:90px; vertical-align:bottom; margin-right:10px;" alt="Seal"/>
+                <img t-if="sign_company.safex_invoice_signature" t-att-src="image_data_uri(sign_company.safex_invoice_signature)"
+                     style="max-height:70px; max-width:180px; vertical-align:bottom;" alt="Signature"/>
+            </div>
+        </xpath>
+        <xpath expr="//div[span/strong[normalize-space()='Authorized Signature:']]/span[strong[normalize-space()='Authorized Signature:']]"
+               position="after">
+            <t t-if="o.company_id.sudo().safex_invoice_signatory">
+                <br/><span t-out="o.company_id.sudo().safex_invoice_signatory"/>
+            </t>
+        </xpath>
+    </template>
+
+</odoo>

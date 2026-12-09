@@ -2,7 +2,8 @@
 <odoo>
 
     <!-- Detailed Operations popup (entech_components_tracking): the warranty fields are optional on
-         transfers between SafeX entities, the linked serial keeps the seller's factory warranty. -->
+         transfers between SafeX entities, the linked serial keeps the seller's factory warranty.
+         Internal transfers of SafeX entities show no warranty fields (vendor nor customer). -->
     <record id="view_stock_move_operations_safex_intercompany" model="ir.ui.view">
         <field name="name">stock.move.operations.form.safex.intercompany</field>
         <field name="model">stock.move</field>
@@ -10,18 +11,34 @@
         <field name="arch" type="xml">
             <xpath expr="//field[@name='v_start_date']" position="before">
                 <field name="safex_intercompany_transfer" invisible="1"/>
+                <field name="safex_hide_warranty" invisible="1"/>
             </xpath>
+            <!-- Internal transfer of a SafeX entity: no Vendor / Customer Start Date and Warranty -->
             <xpath expr="//field[@name='v_start_date']" position="attributes">
-                <attribute name="required">not safex_intercompany_transfer</attribute>
+                <attribute name="required">not safex_intercompany_transfer and not safex_hide_warranty</attribute>
+                <attribute name="invisible">show_customer_warranty or safex_hide_warranty</attribute>
+            </xpath>
+            <xpath expr="//label[@for='vendor_warranty']" position="attributes">
+                <attribute name="invisible">show_customer_warranty or safex_hide_warranty</attribute>
+            </xpath>
+            <xpath expr="//div[field[@name='vendor_warranty']]" position="attributes">
+                <attribute name="invisible">show_customer_warranty or safex_hide_warranty</attribute>
             </xpath>
             <xpath expr="//field[@name='vendor_warranty']" position="attributes">
-                <attribute name="required">not safex_intercompany_transfer</attribute>
+                <attribute name="required">not safex_intercompany_transfer and not safex_hide_warranty</attribute>
             </xpath>
             <xpath expr="//field[@name='c_start_date']" position="attributes">
-                <attribute name="required">not safex_intercompany_transfer</attribute>
+                <attribute name="required">not safex_intercompany_transfer and not safex_hide_warranty</attribute>
+                <attribute name="invisible">show_vendor_warranty or safex_hide_warranty</attribute>
+            </xpath>
+            <xpath expr="//label[@for='customer_warranty']" position="attributes">
+                <attribute name="invisible">show_vendor_warranty or safex_hide_warranty</attribute>
+            </xpath>
+            <xpath expr="//div[field[@name='customer_warranty']]" position="attributes">
+                <attribute name="invisible">show_vendor_warranty or safex_hide_warranty</attribute>
             </xpath>
             <xpath expr="//field[@name='customer_warranty']" position="attributes">
-                <attribute name="required">not safex_intercompany_transfer</attribute>
+                <attribute name="required">not safex_intercompany_transfer and not safex_hide_warranty</attribute>
             </xpath>
         </field>
     </record>
