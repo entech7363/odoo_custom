@@ -1,6 +1,6 @@
 {
     'name': 'SafeX RMA Reports & Communication',
-    'version': '18.0.1.6.0',
+    'version': '18.0.1.5.1',
     'category': 'Services/SafeX RMA',
     'summary': 'RMA reference slip, sectioned repair quotation, packing list and RMA emails',
     'description': """
@@ -13,8 +13,6 @@ SafeX RMA Reports & Communication (DES00106)
 - Emails: RMA submission (with reference PDF), receipt, inspection report (staff button),
   quotation ready (with quotation PDF), dispatch tracking (packing list + final service report).
 - Manufacturer claim reporting on manufacturing-defect devices.
-- Printed documents: text colour per company (e.g. navy blue #002060 on Entech), signature and seal of the
-  company on customer invoices (Settings > Configure Document Layout).
     """,
     'author': 'SafeX Instruments',
     'license': 'OEEL-1',
@@ -38,11 +36,9 @@ SafeX RMA Reports & Communication (DES00106)
         'reports/report_outbound_packing_list.xml',
         'reports/report_inspection.xml',
         'reports/report_invoice.xml',
-        'reports/report_document_style.xml',
         'data/mail_template_data.xml',
         'views/manufacturer_claim_views.xml',
         'views/safex_rma_views.xml',
-        'views/base_document_layout_views.xml',
     ],
     'assets': {
         'web.report_assets_common': [

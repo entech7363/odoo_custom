@@ -15,7 +15,7 @@
                     --bs-emphasis-color: <t t-esc='text_color'/>;
                     --bs-table-color: <t t-esc='text_color'/>;
                 }
-                // text on a dark background stays white (SafeX RMA table headers)
+                // text on a dark background stays white (SafeX RMA table headers, when that module is installed)
                 .o_company_<t t-esc='company.id'/>_layout table.o_safex_table th {
                     color: #FFFFFF !important;
                 }
@@ -25,7 +25,7 @@
 
     <!-- Customer invoices: signature and seal of the company above "Authorized Signature" (block of
          amount_in_words_invoice), the signatory's name below. -->
-    <template id="report_invoice_document_safex_signature" inherit_id="account.report_invoice_document"
+    <template id="report_invoice_document_signature" inherit_id="account.report_invoice_document"
               priority="100">
         <xpath expr="//div[span/strong[normalize-space()='Authorized Signature:']]/span[contains(., '____')]"
                position="before">
