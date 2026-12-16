@@ -45,3 +45,5 @@ Creating an RMA still requires the dealer portal login: the page links dealers t
 
 - 18.0.2.0.0: the API key endpoint (`POST /api/safex/v1/verify`), the API keys and their menu were
   removed. The page needs no key. Older history lines from the API keep their results.
+- 18.0.2.1.0: the page says "Safex" (small x); the authorised distributor is shown with its
+  country, e.g. "Entech Industrial Supplies Trading WLL, Qatar".

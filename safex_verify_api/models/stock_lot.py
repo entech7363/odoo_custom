@@ -32,8 +32,10 @@ class StockLot(models.Model):
             checked |= lot._safex_device_lots()
             latest_sale = lot._safex_outside_delivery_move_lines()[:1]
             if latest_sale:
+                distributor = latest_sale.picking_id.partner_id.commercial_partner_id
                 return {
                     'product': latest_sale.lot_id.product_id.display_name,
-                    'distributor': latest_sale.picking_id.partner_id.commercial_partner_id.name,
+                    # "Name, Country"; just the name when the contact has no country
+                    'distributor': ', '.join(filter(None, [distributor.name, distributor.country_id.name])),
                 }
         return False
