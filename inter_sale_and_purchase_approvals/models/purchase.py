@@ -1,6 +1,8 @@
 import hashlib
 import json
 
+import pytz
+
 from markupsafe import Markup, escape
 
 from odoo import models, fields, api, _
@@ -70,6 +72,41 @@ class PurchaseOrder(models.Model):
                     f"Duplicate sequence number '{step.sequence}' found in company '{step.company_id.name}' for purchase approval steps."
                 )
             company_sequences.add(step.sequence)
+
+    # ------------------------------------------------------------------
+    # Chatter log
+    # ------------------------------------------------------------------
+
+    def _approval_step_user_name(self, sequence):
+        self.ensure_one()
+        step = self.env['approval.steps'].search([
+            ('type', '=', 'purchase'),
+            ('sequence', '=', sequence),
+            ('company_id', '=', self.company_id.id),
+        ], limit=1)
+        return step.user_id.name
+
+    def _post_pending_approval(self):
+        self.ensure_one()
+        name = self._approval_step_user_name(self.approval_step_sequence)
+        if name:
+            self._message_log(body=_(
+                "Pending approval: %(user)s (step %(step)s).",
+                user=name, step=self.approval_step_sequence))
+
+    def _post_step_approved(self, sequence):
+        """Log who signed the given step, and who the order is waiting for now."""
+        self.ensure_one()
+        now = pytz.utc.localize(fields.Datetime.now()).astimezone(pytz.timezone('Asia/Qatar'))
+        body = _("Step %(step)s approved by %(user)s on %(date)s (Qatar time).",
+                 step=sequence, user=self.env.user.name,
+                 date=now.strftime('%d/%m/%Y %I:%M %p').upper())
+        if self.state == 'to_approve':
+            pending = self._approval_step_user_name(self.approval_step_sequence)
+            body += " " + _("Pending: %s", pending)
+        else:
+            body += " " + _("Fully approved.")
+        self._message_log(body=body)
 
     # ------------------------------------------------------------------
     # Re-approval
@@ -241,6 +278,7 @@ class PurchaseOrder(models.Model):
             _("Changes:"), entry,
         ))
         self.with_context(skip_po_reapproval=True).approval_message_id = message
+        self._post_pending_approval()
 
     def _update_pending_approval(self):
         """Edit of an order still waiting for its first signature in this round.
@@ -346,6 +384,7 @@ class PurchaseOrder(models.Model):
                     'approval_step_sequence': first_sequence,
                     'approval_scope_hash': order._approval_scope_hash(),
                 })
+                order._post_pending_approval()
             else:
                 super(PurchaseOrder, order).button_confirm()
                 # Stamp it anyway: if the order is later edited above a
@@ -355,6 +394,7 @@ class PurchaseOrder(models.Model):
 
     def button_approve_po(self):
         for order in self:
+            signed_sequence = order.approval_step_sequence
 
             # ✅ Get current step
             step = self.env['approval.steps'].search([
@@ -390,6 +430,7 @@ class PurchaseOrder(models.Model):
                 super(PurchaseOrder, order).button_approve()
                 order._stamp_approval_scope()
                 order._sync_deferred_pickings()
+                order._post_step_approved(signed_sequence)
                 continue
 
             # ✅ Next step logic
@@ -413,6 +454,8 @@ class PurchaseOrder(models.Model):
                 super(PurchaseOrder, order).button_approve()
                 order._stamp_approval_scope()
                 order._sync_deferred_pickings()
+
+            order._post_step_approved(signed_sequence)
 
     def button_cancel(self):
         self.write({'state': 'cancel'})
