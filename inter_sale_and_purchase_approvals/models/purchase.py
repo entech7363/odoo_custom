@@ -12,6 +12,7 @@ from odoo.tools import float_compare
 # States in which an order has already been through (or is going through) the
 # approval chain, and where editing the lines therefore invalidates it.
 REAPPROVAL_STATES = ('to_approve', 'purchase')
+APPROVAL_ACTIVITY = 'inter_sale_and_purchase_approvals.mail_activity_po_approval'
 
 
 class PurchaseOrder(models.Model):
@@ -77,36 +78,82 @@ class PurchaseOrder(models.Model):
     # Chatter log
     # ------------------------------------------------------------------
 
-    def _approval_step_user_name(self, sequence):
+    def _approval_chain_steps(self):
+        """The steps this order goes through, following button_approve_po():
+        start at the lowest step the amount reaches, then sequence + 1."""
         self.ensure_one()
-        step = self.env['approval.steps'].search([
+        steps = self.env['approval.steps'].search([
             ('type', '=', 'purchase'),
-            ('sequence', '=', sequence),
+            ('minimum_amount', '<=', self.amount_total),
             ('company_id', '=', self.company_id.id),
-        ], limit=1)
-        return step.user_id.name
+        ], order='sequence asc')
+        chain = steps[:1]
+        for step in steps[1:]:
+            if step.sequence != chain[-1].sequence + 1:
+                break
+            chain += step
+        return chain
 
-    def _post_pending_approval(self):
+    def _refresh_approval_activity(self):
+        """Keep one approval activity on whoever has to sign next, and email them."""
         self.ensure_one()
-        name = self._approval_step_user_name(self.approval_step_sequence)
-        if name:
-            self._message_log(body=_(
-                "Pending approval: %(user)s (step %(step)s).",
-                user=name, step=self.approval_step_sequence))
+        self.activity_unlink([APPROVAL_ACTIVITY])
+        if self.state != 'to_approve':
+            return
+        step = self._approval_chain_steps().filtered(
+            lambda s: s.sequence == self.approval_step_sequence)
+        if step:
+            # mail_activity_quick_update: no standard notification, our template is the only email.
+            self.with_context(mail_activity_quick_update=True).activity_schedule(
+                APPROVAL_ACTIVITY,
+                user_id=step.user_id.id,
+                summary=_("Approve %(order)s (step %(step)s)",
+                          order=self.name, step=step.sequence))
+            self._send_approval_mail(step.user_id)
 
-    def _post_step_approved(self, sequence):
-        """Log who signed the given step, and who the order is waiting for now."""
+    def _send_approval_mail(self, user):
+        """Queue the approval request. A missing address never blocks the approval."""
         self.ensure_one()
-        now = pytz.utc.localize(fields.Datetime.now()).astimezone(pytz.timezone('Asia/Qatar'))
-        body = _("Step %(step)s approved by %(user)s on %(date)s (Qatar time).",
-                 step=sequence, user=self.env.user.name,
-                 date=now.strftime('%d/%m/%Y %I:%M %p').upper())
-        if self.state == 'to_approve':
-            pending = self._approval_step_user_name(self.approval_step_sequence)
-            body += " " + _("Pending: %s", pending)
-        else:
-            body += " " + _("Fully approved.")
-        self._message_log(body=body)
+        template = self.env.ref(
+            'inter_sale_and_purchase_approvals.mail_template_po_approval',
+            raise_if_not_found=False)
+        if template and user.partner_id.email:
+            template.with_context(
+                approver_partner_id=user.partner_id.id,
+                approver_name=user.name,
+            ).send_mail(self.id)
+
+    def _post_approval_status(self):
+        """Log one note listing every step: who approved and who is pending."""
+        self.ensure_one()
+        self._refresh_approval_activity()
+        signed = {h.sequence: h for h in self.env['purchase.approval.history'].search([
+            ('purchase_id', '=', self.id),
+            ('revision', '=', self.approval_revision),
+        ])}
+        qatar = pytz.timezone('Asia/Qatar')
+        lines = []
+        for step in self._approval_chain_steps():
+            history = signed.get(step.sequence)
+            if history:
+                date = pytz.utc.localize(history.date).astimezone(qatar)
+                status = _("Approved by %(user)s on %(date)s (Qatar time)",
+                           user=history.user_id.name,
+                           date=date.strftime('%d/%m/%Y %I:%M %p').upper())
+            elif self.state != 'to_approve':
+                status = _("Not required")
+            elif step.sequence == self.approval_step_sequence:
+                status = _("Pending (next to approve)")
+            else:
+                status = _("Pending")
+            lines.append(Markup("<li>%s</li>") % _(
+                "Step %(step)s - %(user)s: %(status)s",
+                step=step.sequence, user=step.user_id.name, status=status))
+        if not lines:
+            return
+        overall = _("Waiting for approval") if self.state == 'to_approve' else _("Fully approved")
+        self._message_log(body=Markup("<p><b>%s</b></p><ul>%s</ul>") % (
+            _("Approval status: %s", overall), Markup("").join(lines)))
 
     # ------------------------------------------------------------------
     # Re-approval
@@ -278,7 +325,7 @@ class PurchaseOrder(models.Model):
             _("Changes:"), entry,
         ))
         self.with_context(skip_po_reapproval=True).approval_message_id = message
-        self._post_pending_approval()
+        self._post_approval_status()
 
     def _update_pending_approval(self):
         """Edit of an order still waiting for its first signature in this round.
@@ -384,7 +431,7 @@ class PurchaseOrder(models.Model):
                     'approval_step_sequence': first_sequence,
                     'approval_scope_hash': order._approval_scope_hash(),
                 })
-                order._post_pending_approval()
+                order._post_approval_status()
             else:
                 super(PurchaseOrder, order).button_confirm()
                 # Stamp it anyway: if the order is later edited above a
@@ -394,7 +441,6 @@ class PurchaseOrder(models.Model):
 
     def button_approve_po(self):
         for order in self:
-            signed_sequence = order.approval_step_sequence
 
             # ✅ Get current step
             step = self.env['approval.steps'].search([
@@ -430,7 +476,7 @@ class PurchaseOrder(models.Model):
                 super(PurchaseOrder, order).button_approve()
                 order._stamp_approval_scope()
                 order._sync_deferred_pickings()
-                order._post_step_approved(signed_sequence)
+                order._post_approval_status()
                 continue
 
             # ✅ Next step logic
@@ -455,10 +501,11 @@ class PurchaseOrder(models.Model):
                 order._stamp_approval_scope()
                 order._sync_deferred_pickings()
 
-            order._post_step_approved(signed_sequence)
+            order._post_approval_status()
 
     def button_cancel(self):
         self.write({'state': 'cancel'})
+        self.activity_unlink([APPROVAL_ACTIVITY])
 
 
 class PurchaseOrderLine(models.Model):
