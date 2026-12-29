@@ -144,16 +144,24 @@ class SafexRma(models.Model):
                 raise UserError(self.env._(
                     "Quotation %s needs a price approval before it can be approved.",
                     ", ".join(unconfirmed.mapped('name'))))
-            devices = orders.order_line.rma_line_id._set_po_pending()
+        return True
+
+    def _on_quotations_approved(self, orders):
+        """Move the quoted devices of the confirmed orders to PO Pending. Called by
+        sale.order.action_confirm(), so it runs wherever the quotation is confirmed from."""
+        for rma in self:
+            rma_orders = orders.filtered(lambda so: so.rma_id == rma)
+            devices = rma_orders.order_line.rma_line_id._set_po_pending()
+            if not devices:
+                continue
             rma.message_post(body=self.env._(
                 "Quotation %(orders)s approved by the dealer. %(count)s device(s) now PO Pending.",
-                orders=", ".join(orders.mapped('name')), count=len(devices)))
+                orders=", ".join(rma_orders.mapped('name')), count=len(devices)))
             # No "PO required" notice when the dealer's PO is already with SafeX for verification.
             if rma.has_po_pending and rma.po_status in ('none', 'rejected'):
                 template = self.env.ref('safex_rma_sale_account.mail_template_po_pending', raise_if_not_found=False)
                 if template:
                     rma.message_post_with_source(template, subtype_xmlid='mail.mt_comment')
-        return True
 
     def action_dealer_request_clarification(self, reason, author=None):
         reason = (reason or '').strip()

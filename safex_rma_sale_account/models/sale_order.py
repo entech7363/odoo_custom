@@ -27,6 +27,11 @@ class SaleOrder(models.Model):
             lambda picking: picking.state in ('confirmed', 'waiting'))
         if pickings:
             pickings.action_assign()
+        # Confirming an RMA quotation is its approval, from the sales order as much as from the RMA.
+        # sudo: a salesperson confirming here may have no rights on the RMA.
+        approved = self.filtered(lambda so: so.rma_id and so.state == 'sale')
+        if approved:
+            approved.rma_id.sudo()._on_quotations_approved(approved)
         return res
 
     def _safex_needs_price_approval(self):
